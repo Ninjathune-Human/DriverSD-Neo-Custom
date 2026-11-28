@@ -293,6 +293,13 @@ def run(browser, touch):
     check(page.locator('[aria-label="Ajouter une page"]').count() == 0, "le + disparait a 10 pages")
     check(page.locator(".page-ind [aria-current=page]").count() == 1, "une seule page courante")
 
+    # supprimer la page : action discrete (gris), pas en rouge, a la meme place
+    pd = page.locator("#page-del")
+    check(pd.get_attribute("data-variant") == "discret", "Supprimer la page en action discrete")
+    check(pd.evaluate("e => getComputedStyle(e).color") == page.evaluate(
+        "(() => { const s = document.createElement('span'); s.style.color = 'var(--text-2)'; document.body.append(s);"
+        " const c = getComputedStyle(s).color; s.remove(); return c; })()"), "Supprimer la page en gris, pas en rouge")
+
     # supprimer une page qui contient des touches demande confirmation
     page.click(".page-ind button >> text=1")
     page.click("text=Supprimer la page")

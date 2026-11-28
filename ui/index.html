@@ -192,7 +192,7 @@ h2 { margin: 2px 0 8px; font-size: 1.25rem; font-weight: 600; }
 .pl-key svg { width: 26px; height: 26px; }
 @media (hover: hover) { .pl-act:hover .pl-key { translate: 0 -2px; box-shadow: inset 0 0 0 1px var(--key-line), 0 2px 4px rgba(0,0,0,.35), 0 10px 22px rgba(0,0,0,.32); } }
 .pl-act .grip { width: 20px; height: 20px; flex: none; color: var(--text-3); }
-.card-head .btn[data-uninstall] { --btn-fg: var(--text-2); }
+.card-head .btn[data-uninstall], #page-del { --btn-fg: var(--text-2); }   /* destructif mais secondaire */
 @media (prefers-reduced-motion: reduce) { .pl-key { transition: none; } .pl-act:hover .pl-key { translate: none; } }
 .row[aria-checked="true"] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
 @media (hover: hover) { .row:hover { background: color-mix(in oklab, var(--surface-2), var(--text) 5%); } }
@@ -450,7 +450,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     $("#main").innerHTML = `
       <div class="pagebar">
         <label><span class="lbl">Nom de la page ${p + 1}</span><input class="field" id="page-name" value="${esc(pg.name)}" maxlength="40"></label>
-        <button type="button" class="btn" data-variant="destructif" id="page-del"${one ? ' aria-disabled="true" title="Il faut au moins une page"' : ""}><span>Supprimer la page</span></button>
+        <button type="button" class="btn" data-variant="discret" id="page-del"${one ? ' aria-disabled="true" title="Il faut au moins une page"' : ""}><span>Supprimer la page</span></button>
       </div>
       <div class="neo">
         <div class="grid">${keys}</div>
