@@ -2,6 +2,7 @@
 
 - DriverSD-Neo-Custom.ico : icone de l'exe (Neo stylise sur une tuile sombre).
 - tray-dark.ico / tray-light.ico : zone de notification, barre des taches sombre / claire.
+- tray-dark-update.ico / tray-light-update.ico : les memes avec le point rouge d'une mise a jour.
 - res/act-*.png : icones par defaut des actions (96 x 96), dessinees sur la touche quand
   l'utilisateur n'en a pas choisi. Memes traces que les pictogrammes de la page de reglage.
 """
@@ -38,11 +39,22 @@ def size_wh(k, g, bh, bg):
     return 4 * k + 3 * g, 2 * k + g + bg + bh
 
 
-def draw_tray(size, color):
+RED = (229, 72, 77, 255)   # #E5484D : pastille de mise a jour
+
+
+def draw_tray(size, color, dot=False):
     k, g, bh, bg = TRAY[size]
     w, h = size_wh(k, g, bh, bg)
     im = Image.new("RGBA", (size * SS, size * SS), (0, 0, 0, 0))
     glyph(ImageDraw.Draw(im), (size - w) // 2, (size - h) // 2, k, g, bh, bg, SS, color, color)
+    if dot:   # point rouge en haut a droite, detoure d'un anneau transparent
+        r = size * SS * 0.2
+        cx, cy = size * SS - r, r
+        ring = r + max(1, size // 16) * SS
+        mask = Image.new("L", im.size, 0)
+        ImageDraw.Draw(mask).ellipse([cx - ring, cy - ring, cx + ring, cy + ring], fill=255)
+        im.paste((0, 0, 0, 0), (0, 0), mask)
+        ImageDraw.Draw(im).ellipse([cx - r, cy - r, cx + r, cy + r], fill=RED)
     return im.resize((size, size), Image.Resampling.BOX)
 
 
@@ -139,6 +151,8 @@ def main():
     save_ico(ROOT / "DriverSD-Neo-Custom.ico", [draw_app(s) for s in (16, 24, 32, 48, 256)])
     save_ico(ROOT / "tray-dark.ico", [draw_tray(s, WHITE) for s in (16, 20, 24, 32, 48, 256)])
     save_ico(ROOT / "tray-light.ico", [draw_tray(s, INK) for s in (16, 20, 24, 32, 48, 256)])
+    save_ico(ROOT / "tray-dark-update.ico", [draw_tray(s, WHITE, True) for s in (16, 20, 24, 32, 48, 256)])
+    save_ico(ROOT / "tray-light-update.ico", [draw_tray(s, INK, True) for s in (16, 20, 24, 32, 48, 256)])
     res = ROOT / "res"
     res.mkdir(exist_ok=True)
     for name, fn in ACTIONS.items():

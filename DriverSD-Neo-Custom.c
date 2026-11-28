@@ -33,6 +33,11 @@
 #include "uimsg.h"
 #include "winutil.h"
 #include "b64.h"
+#include "updater.h"
+
+#ifndef APP_VERSION
+#define APP_VERSION "0.0.0"              /* 1.0.N, fixe par le workflow a la compilation */
+#endif
 
 /* ---- Constantes ---- */
 
@@ -43,19 +48,24 @@
 #define TIMER_CLOCK      2              /* horloge de l'Infobar, recalee sur chaque minute */
 #define TIMER_OBS        3              /* 10 s : nouvelle tentative de connexion a OBS */
 #define TIMER_ALERT      4              /* 1,5 s : fin de l'alerte d'une touche */
+#define TIMER_UPDATE     5              /* recherche d'une mise a jour : 60 s apres le demarrage, puis chaque jour */
+#define DELAY_UPDATE_FIRST 60000u
+#define DELAY_UPDATE_DAY   86400000u
+#define DELAY_OLD_EXIT_MS  10000         /* attente de l'ancien exe apres une mise a jour */
 #define DELAY_RESCAN_MS  500
 #define DELAY_OBS_MS     10000
 #define DELAY_ALERT_MS   1500
 #define MAX_RETRIES      5              /* nouvelles recherches apres une perte, sans branchement entre-temps */
 #define ICON_TRAY_DARK   2              /* Neo blanc : barre des taches sombre */
 #define ICON_TRAY_LIGHT  3              /* Neo fonce : barre des taches claire */
+                                        /* 4 et 5 : les memes avec le point rouge d'une mise a jour */
 #define RES_ACT_FIRST    201            /* icones d'action : ouvrir, raccourci, scene, enregistrement,
                                            stream, son, dossier */
 #define ACT_ICONS        7
 #define TOUCH_PREV       8              /* touche tactile de gauche : page precedente
                                            (si l'essai montre l'inverse, mettre 9) */
 
-enum { IDM_AUTOSTART = 100, IDM_QUIT };
+enum { IDM_AUTOSTART = 100, IDM_QUIT, IDM_UPDATE };
 
 #define KEY_SETTINGS     L"Software\\DriverSD-Neo Custom"
 #define KEY_RUN          L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
@@ -91,6 +101,9 @@ static icon96      g_act[ACT_ICONS];
 static int         g_act_ok[ACT_ICONS];                                       /* 0 a charger, 1 pret, -1 absent */
 static char       *g_prev[MAX_PAGES][PAGE_KEYS];                              /* apercus pour la page de reglage */
 static struct { char token[32]; wchar_t staging[MAX_PATH]; char id[128]; } g_pending;
+static upd_info   *g_update;                                                  /* version plus recente publiee, ou NULL */
+static int         g_updating;
+static wchar_t     g_updated[32], g_moved[MAX_PATH];                          /* arguments apres une mise a jour */
 
 static void push_state(void);
 static void tray_update(void);
@@ -421,6 +434,9 @@ static void push_state(void)
     x.plugins_json = pl;
     x.img = prev_img;
     x.bar_img = bar;
+    x.version = APP_VERSION;
+    x.update = g_update ? g_update->version : NULL;
+    x.updating = g_updating;
     s = um_state_json(&g_cfg, g_page, &x);
     if (s) ui_post(s);
     free(s);
@@ -724,6 +740,65 @@ static void on_dialog(um_effect e, int p, int k)
     free(path);
 }
 
+/* ---- Mise a jour ---- */
+
+static void notify(const wchar_t *text)
+{
+    NOTIFYICONDATAW nid;
+    memset(&nid, 0, sizeof nid);
+    nid.cbSize = (DWORD)sizeof nid;
+    nid.hWnd = g_hwnd;
+    nid.uID = TRAY_UID;
+    nid.uFlags = NIF_INFO;
+    nid.dwInfoFlags = NIIF_INFO;
+    swprintf(nid.szInfoTitle, ARRAYSIZE(nid.szInfoTitle), L"DriverSD-Neo Custom");
+    swprintf(nid.szInfo, ARRAYSIZE(nid.szInfo), L"%ls", text);
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+static void start_update(void)
+{
+    if (!g_update || g_updating) return;   /* une seule installation a la fois */
+    g_updating = 1;
+    upd_install_async(g_hwnd, g_update);
+    push_state();
+}
+
+/* Le nouvel exe est en place : on le lance, il attendra notre fin, puis on se ferme. */
+static void update_ready(wchar_t *path)
+{
+    wchar_t cur[MAX_PATH], cmd[3 * MAX_PATH + 96], dir[MAX_PATH], *slash;
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    int moved = 0;
+    DWORD n = GetModuleFileNameW(NULL, cur, MAX_PATH);
+    if (n && n < MAX_PATH) {
+        wchar_t *a = wcsrchr(cur, L'\\'), *b = wcsrchr(path, L'\\');
+        moved = a && b && (a - cur != b - path || _wcsnicmp(cur, path, (size_t)(a - cur)) != 0);
+    }
+    wcsncpy(dir, path, MAX_PATH - 1);
+    dir[MAX_PATH - 1] = 0;
+    slash = wcsrchr(dir, L'\\');
+    if (slash) *slash = 0;
+    if (moved && (slash = wcsrchr(cur, L'\\')) != NULL) *slash = 0;
+    swprintf(cmd, ARRAYSIZE(cmd), L"\"%ls\" --after %lu --updated %hs%ls%ls%ls%ls", path, GetCurrentProcessId(),
+             g_update ? g_update->version : "", ui_is_open() ? L" --ui" : L"", moved ? L" --moved \"" : L"",
+             moved ? cur : L"", moved ? L"\"" : L"");
+    memset(&si, 0, sizeof si);
+    si.cb = (DWORD)sizeof si;
+    if (CreateProcessW(path, cmd, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        DestroyWindow(g_hwnd);
+    } else {
+        g_updating = 0;
+        if (ui_is_open()) ui_error("Mise \xC3\xA0 jour install\xC3\xA9" "e, mais le red\xC3\xA9marrage a \xC3\xA9" "chou\xC3\xA9 : quitte puis relance l'appli.");
+        else notify(L"Mise à jour installée, mais le redémarrage a échoué : quitte puis relance l'appli.");
+        push_state();
+    }
+    free(path);
+}
+
 static void on_ui_msg(const char *json, wchar_t **files, int nfiles)
 {
     um_result r;
@@ -797,6 +872,9 @@ static void on_ui_msg(const char *json, wchar_t **files, int nfiles)
         cfg_clear_plugin(&g_cfg, r.text);
         changed(1);
         break;
+    case UM_UPDATE:
+        start_update();
+        break;
     case UM_ERROR:
         ui_error(r.text);
         break;
@@ -813,7 +891,7 @@ static int tray_icon_id(void)
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                      L"SystemUsesLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size) != ERROR_SUCCESS)
         light = 0;
-    return light ? ICON_TRAY_LIGHT : ICON_TRAY_DARK;
+    return (light ? ICON_TRAY_LIGHT : ICON_TRAY_DARK) + (g_update ? 2 : 0);
 }
 
 static const wchar_t *state_name(void)
@@ -831,7 +909,8 @@ static void tray_fill(NOTIFYICONDATAW *nid)
     nid->uCallbackMessage = WM_TRAY;
     nid->hIcon = (HICON)LoadImageW(g_inst, MAKEINTRESOURCEW(tray_icon_id()), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
                                    GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
-    swprintf(nid->szTip, ARRAYSIZE(nid->szTip), L"DriverSD-Neo Custom · %ls", state_name());
+    swprintf(nid->szTip, ARRAYSIZE(nid->szTip), L"DriverSD-Neo Custom · %ls%ls%hs", state_name(),
+             g_update ? L" · mise à jour v" : L"", g_update ? g_update->version : "");
 }
 
 static void tray_add(void)
@@ -866,6 +945,13 @@ static void menu_show(HWND hwnd)
     POINT pt;
     UINT cmd;
     if (!menu) return;
+    if (g_update) {
+        wchar_t up[64];
+        if (g_updating) swprintf(up, 64, L"Mise à jour vers v%hs en cours…", g_update->version);
+        else swprintf(up, 64, L"Mettre à jour vers v%hs", g_update->version);
+        AppendMenuW(menu, MF_STRING | (g_updating ? MF_GRAYED : 0), IDM_UPDATE, up);
+        AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    }
     AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, state_name());
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_STRING | (autostart_enabled() ? MF_CHECKED : MF_UNCHECKED), IDM_AUTOSTART,
@@ -878,6 +964,7 @@ static void menu_show(HWND hwnd)
     DestroyMenu(menu);
     if (cmd == IDM_AUTOSTART) autostart_set(!autostart_enabled());
     else if (cmd == IDM_QUIT) DestroyWindow(hwnd);
+    else if (cmd == IDM_UPDATE) start_update();
 }
 
 /* ---- Fenetre cachee ---- */
@@ -954,6 +1041,30 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_OBS_ERROR:
         if ((int)wp / PAGE_KEYS == g_page) alert((int)wp % PAGE_KEYS);
         return 0;
+    case WM_APP_UPDATE:
+        if (lp) {                       /* sinon (a jour, ou pas de reseau) : rien ne change */
+            free(g_update);
+            g_update = (upd_info *)lp;
+            tray_update();
+            push_state();
+        }
+        return 0;
+    case WM_APP_UPDATE_DONE:
+        if (wp == 0) {
+            update_ready((wchar_t *)lp);
+        } else {
+            char *m = (char *)lp;
+            g_updating = 0;
+            if (ui_is_open()) ui_error(m);
+            else {
+                wchar_t *w = u8_to_w(m);
+                if (w) notify(w);
+                free(w);
+            }
+            free(m);
+            push_state();
+        }
+        return 0;
     case WM_APP_DIALOG:
         on_dialog((um_effect)wp, (short)LOWORD(lp), (short)HIWORD(lp));
         return 0;
@@ -976,6 +1087,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             push_state();
         } else if (wp == TIMER_OBS) {
             obs_connect_async();
+        } else if (wp == TIMER_UPDATE) {
+            upd_check_async(hwnd, APP_VERSION);
+            SetTimer(hwnd, TIMER_UPDATE, DELAY_UPDATE_DAY, NULL);
         } else if (wp == TIMER_ALERT) {
             KillTimer(hwnd, TIMER_ALERT);
             memset(g_alert, 0, sizeof g_alert);
@@ -1007,6 +1121,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         KillTimer(hwnd, TIMER_CLOCK);
         KillTimer(hwnd, TIMER_OBS);
         KillTimer(hwnd, TIMER_ALERT);
+        KillTimer(hwnd, TIMER_UPDATE);
         if (g_devnotify) UnregisterDeviceNotification(g_devnotify);
         g_devnotify = NULL;
         release_held();
@@ -1033,7 +1148,26 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
     WNDCLASSEXW wc;
     HANDLE mutex;
     MSG msg;
+    int argc = 0, i, open_ui = 0;
+    DWORD after = 0;
+    LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     (void)prev; (void)cmdline; (void)show;
+
+    /* Apres une mise a jour : --after <pid> --updated <version> [--ui] [--moved "<ancien dossier>"] */
+    for (i = 1; argv && i < argc; i++) {
+        if (wcscmp(argv[i], L"--after") == 0 && i + 1 < argc) after = wcstoul(argv[++i], NULL, 10);
+        else if (wcscmp(argv[i], L"--updated") == 0 && i + 1 < argc) wcsncpy(g_updated, argv[++i], ARRAYSIZE(g_updated) - 1);
+        else if (wcscmp(argv[i], L"--moved") == 0 && i + 1 < argc) wcsncpy(g_moved, argv[++i], ARRAYSIZE(g_moved) - 1);
+        else if (wcscmp(argv[i], L"--ui") == 0) open_ui = 1;
+    }
+    if (argv) LocalFree(argv);
+    if (after) {                        /* l'ancien exe libere le Neo et le verrou d'instance */
+        HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, after);
+        if (h) {
+            WaitForSingleObject(h, DELAY_OLD_EXIT_MS);
+            CloseHandle(h);
+        }
+    }
 
     mutex = CreateMutexW(NULL, FALSE, L"DriverSD-Neo-Custom.Instance");
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) return 0;
@@ -1041,7 +1175,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
     g_inst = inst;
     render_init();                      /* COM (STA) et WIC : rendu, dialogues, WebView2 */
     first_run();
-    if (autostart_enabled()) autostart_write();   /* exe deplace depuis l'activation */
+    if (autostart_enabled()) autostart_write();   /* exe deplace depuis l'activation, ou mis a jour ailleurs */
+    {   /* ancien exe laisse par une mise a jour en place */
+        wchar_t old[MAX_PATH + 8];
+        DWORD n = GetModuleFileNameW(NULL, old, MAX_PATH);
+        if (n && n < MAX_PATH) {
+            wcscat(old, L".old");
+            DeleteFileW(old);
+        }
+    }
 
     cfg_default(&g_cfg);
     if (cfgfile_dir(g_dir, MAX_PATH) == 0) {
@@ -1075,6 +1217,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
         g_devnotify = RegisterDeviceNotificationW(g_hwnd, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
     }
     neo_rescan();
+    SetTimer(g_hwnd, TIMER_UPDATE, DELAY_UPDATE_FIRST, NULL);
+    if (g_updated[0]) {
+        wchar_t text[256];
+        if (g_moved[0])
+            swprintf(text, 256, L"Mise à jour vers v%ls installée. L'appli est maintenant dans ton dossier utilisateur : "
+                     L"l'ancien dossier %ls peut être supprimé.", g_updated, g_moved);
+        else
+            swprintf(text, 256, L"Mise à jour vers v%ls installée.", g_updated);
+        notify(text);
+    }
+    if (open_ui) ui_open(g_inst, on_ui_msg);
 
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         TranslateMessage(&msg);
@@ -1082,6 +1235,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
     }
     forget_sent();
     cfg_free(&g_cfg);
+    free(g_update);
     render_shutdown();
     if (mutex) CloseHandle(mutex);
     return (int)msg.wParam;

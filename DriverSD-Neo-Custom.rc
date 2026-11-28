@@ -5,6 +5,8 @@
 1 ICON "DriverSD-Neo-Custom.ico"
 2 ICON "tray-dark.ico"
 3 ICON "tray-light.ico"
+4 ICON "tray-dark-update.ico"
+5 ICON "tray-light-update.ico"
 101 RCDATA "ui\\index.html"
 201 RCDATA "res\\act-open.png"
 202 RCDATA "res\\act-hotkey.png"
