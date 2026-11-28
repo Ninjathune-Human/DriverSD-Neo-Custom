@@ -1,0 +1,9 @@
+# Sorties de compilation
+*.exe
+*.obj
+*.res
+*.pdb
+*.lib
+*.exp
+tests/bin/
+packages/
