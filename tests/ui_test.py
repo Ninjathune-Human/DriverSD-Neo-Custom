@@ -203,6 +203,28 @@ def run(browser, touch):
           f"deux glisser enchaines : {swaps}")
     page.click('.page-ind [data-page="0"]')
 
+    # la touche visee s'ecarte vers la place liberee sans cesser d'etre la cible (relecture : clignotement)
+    page.evaluate("() => { const s = window.__mockState(); const k = s.pages[0].keys;"
+                  " k[6] = k[0]; k[7] = null; window.__recv(s); }")
+    k6, k7 = box('.neo-key[data-k="6"]'), box('.neo-key[data-k="7"]')
+    y = k6["y"] + k6["height"] / 2
+    page.mouse.move(k6["x"] + k6["width"] / 2, y)
+    page.mouse.down()
+    glide(k6["x"] + k6["width"] / 2, y, k7["x"] + 2, y)
+    vises, x = [], k7["x"] + 2
+    while x < k7["x"] + k7["width"] - 2:
+        page.mouse.move(x, y)
+        page.wait_for_timeout(30)
+        vises.append(page.evaluate("(document.querySelector('#main .neo-key.drop') || {dataset: {}}).dataset.k || '-'"))
+        x += 3
+    check(set(vises) == {"7"}, f"cible stable sur toute la touche visee : {vises}")
+    page.mouse.up()
+    fl = page.evaluate("(() => { const f = document.querySelector('.floating'); return f && [parseFloat(f.style.left), parseFloat(f.style.top)]; })()")
+    check(fl is not None and abs(fl[0] - k7["x"]) < 1 and abs(fl[1] - k7["y"]) < 1,
+          f"la vignette se cale sur la place de la touche visee : {fl} contre {k7['x']}, {k7['y']}")
+    page.wait_for_timeout(400)
+    check(last() == {"t": "key.swap", "from": [0, 6], "to": [0, 7]}, f"depot sur la touche visee : {last()}")
+
     # glisser l'action d'un plug-in sur une touche
     page.click("[role=tab] >> text=Plug-ins")
     tile = '[data-plugin][data-action="dicter"] .pl-key'

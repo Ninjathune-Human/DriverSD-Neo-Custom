@@ -833,13 +833,25 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   const drag = { src: null, page: 0, k: -1, action: null, wasSel: false, x0: 0, y0: 0, dx: 0, dy: 0, lx: 0, ly: 0,
                  float: null, target: null, pill: null, spring: 0, moved: false, id: null, seq: 0 };
   const keyEl = k => document.querySelector(`#main .neo-key[data-k="${k}"]`);
+  /* Place de la touche dans la grille, sans le decalage de la touche visee qui s'ecarte : sinon elle
+     sortirait de sous le pointeur, ne serait plus visee, reviendrait, et clignoterait. */
+  function homeRect(el) {
+    const r = el.getBoundingClientRect(), t = getComputedStyle(el).transform;
+    if (!t || t === "none") return r;
+    const m = new DOMMatrixReadOnly(t);
+    return new DOMRect(r.left - m.e, r.top - m.f, r.width, r.height);
+  }
   function hit(x, y) {
     let key = null, pill = null;
-    for (const el of document.elementsFromPoint(x, y)) {
-      if (!el.classList || el.classList.contains("floating")) continue;
-      if (!key && el.classList.contains("neo-key") && !(drag.src === "key" && page() === drag.page && +el.dataset.k === drag.k)) key = el;
-      if (!pill && el.matches(".page-ind [data-page]")) pill = el;
-    }
+    const over = document.elementFromPoint(x, y);
+    if (over && over.closest("#main"))
+      for (const el of document.querySelectorAll("#main .neo-key")) {
+        if (drag.src === "key" && page() === drag.page && +el.dataset.k === drag.k) continue;
+        const r = homeRect(el);
+        if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) { key = el; break; }
+      }
+    for (const el of document.elementsFromPoint(x, y))
+      if (el.matches && el.matches(".page-ind [data-page]")) { pill = el; break; }
     return { key, pill };
   }
   document.addEventListener("pointerdown", e => {
@@ -889,7 +901,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
         drag.target.classList.add("drop");
         const src = drag.src === "key" && page() === drag.page ? keyEl(drag.k) : null;
         if (src) {   /* la touche visee s'ecarte vers la place liberee */
-          const a = src.getBoundingClientRect(), b = drag.target.getBoundingClientRect();
+          const a = homeRect(src), b = homeRect(drag.target);
           drag.target.style.transform = `translate(${(a.left - b.left) * 0.35}px, ${(a.top - b.top) * 0.35}px)`;
         }
       }
@@ -930,12 +942,11 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     drag.src = null;
     if (!f) { drag.moved = false; return; }
     const tgt = e && e.type === "pointerup" ? hit(drag.lx, drag.ly).key : null;   /* relu : la page a pu etre redessinee */
-    document.querySelectorAll("#main .drop").forEach(x => { x.classList.remove("drop"); x.style.transform = ""; });
     const home = src === "key" && page() === drag.page ? keyEl(drag.k) : null;
-    const dest = tgt || home;
+    const dest = tgt || home, r = dest && homeRect(dest);
+    document.querySelectorAll("#main .drop").forEach(x => { x.classList.remove("drop"); x.style.transform = ""; });
     f.classList.add("settle");
     if (dest) {
-      const r = dest.getBoundingClientRect();
       f.style.left = r.left + "px";
       f.style.top = r.top + "px";
     } else {
