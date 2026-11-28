@@ -78,13 +78,14 @@ static void post_lists_error(const char *msg)
 
 /* ---------- WebSocket ---------- */
 
-/* Recoit un message texte complet (fragments reassembles). Chaine allouee, ou NULL si ferme. */
-static char *ws_receive(HINTERNET ws)
+/* Recoit un message texte complet (fragments reassembles). Chaine allouee, ou NULL si ferme.
+   patient : un delai de reception depasse n'est pas une fermeture (OBS peut rester muet longtemps). */
+static char *ws_receive(HINTERNET ws, int patient)
 {
     size_t cap = 16384, len = 0;
     char *buf = (char *)malloc(cap);
     for (;;) {
-        DWORD got = 0;
+        DWORD got = 0, e;
         WINHTTP_WEB_SOCKET_BUFFER_TYPE type;
         if (!buf) return NULL;
         if (len + 4096 > cap) {
@@ -95,8 +96,9 @@ static char *ws_receive(HINTERNET ws)
             buf = nb;
             cap *= 2;
         }
-        if (WinHttpWebSocketReceive(ws, buf + len, (DWORD)(cap - len - 1), &got, &type) != NO_ERROR
-            || type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
+        e = WinHttpWebSocketReceive(ws, buf + len, (DWORD)(cap - len - 1), &got, &type);
+        if (e == ERROR_WINHTTP_TIMEOUT && patient) continue;
+        if (e != NO_ERROR || type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
             free(buf);
             return NULL;
         }
@@ -141,7 +143,7 @@ static int connect_obs(void)
     whost = u8_to_w(host);
     g_ses = WinHttpOpen(L"DriverSD-Neo Custom", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
                         WINHTTP_NO_PROXY_BYPASS, 0);
-    if (g_ses) WinHttpSetTimeouts(g_ses, 2000, 2000, 2000, 0);
+    if (g_ses) WinHttpSetTimeouts(g_ses, 2000, 2000, 2000, 2000);   /* poignee de main bornee a 2 s */
     if (g_ses && whost) g_con = WinHttpConnect(g_ses, whost, (INTERNET_PORT)port, 0);
     free(whost);
     if (g_con) req_h = WinHttpOpenRequest(g_con, L"GET", L"/", NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
@@ -156,17 +158,21 @@ static int connect_obs(void)
     if (req_h) WinHttpCloseHandle(req_h);
     if (!g_ws) goto out;
 
-    m = ws_receive(g_ws);
+    m = ws_receive(g_ws, 0);
     if (!m || obs_parse_hello(m, strlen(m), &needs, salt, ch) != 0) goto out;
     if (needs && obs_auth(pwd, salt, ch, auth) != 0) goto out;
     id = obs_identify_msg(needs ? auth : NULL);
     if (!id || ws_send(id) != 0) goto out;
     free(m);
-    m = ws_receive(g_ws);                       /* Identified, ou fermeture si mot de passe refuse */
+    m = ws_receive(g_ws, 0);                    /* Identified, ou fermeture si mot de passe refuse */
     if (m) {
         jval *v = json_parse(m, strlen(m));
         if (json_num(json_get(v, "op"), -1) == 2) rc = 0;
         json_free(v);
+    }
+    if (rc == 0) {   /* connecte : plus de delai de reception, OBS peut rester muet */
+        DWORD inf = 0xFFFFFFFF;
+        WinHttpSetOption(g_ws, WINHTTP_OPTION_RECEIVE_TIMEOUT, &inf, sizeof inf);
     }
 out:
     SecureZeroMemory(pwd, sizeof pwd);
@@ -244,7 +250,7 @@ static DWORD WINAPI receiver(LPVOID unused)
 {
     char *m;
     (void)unused;
-    while ((m = ws_receive(g_ws)) != NULL) {
+    while ((m = ws_receive(g_ws, 1)) != NULL) {
         handle(m);
         free(m);
     }

@@ -14,6 +14,7 @@
 #include "plugins.h"
 #include "obs.h"
 #include <shlobj.h>
+#include <bcrypt.h>
 
 static wchar_t dir[MAX_PATH];
 
@@ -350,9 +351,137 @@ static void test_obs_silent(void)
         MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
     }
     CHECK(got);
-    obs_shutdown();
     closesocket(s);
-    WSACleanup();
+}
+
+/* ---------- OBS simule : poignee de main, puis 5 s de silence, puis un evenement ---------- */
+
+static SOCKET fake_listen;
+static HANDLE fake_done;
+
+static void frame_send(SOCKET c, const char *s)
+{
+    unsigned char h[4];
+    size_t n = strlen(s);
+    int hl = 2;
+    h[0] = 0x81;
+    if (n < 126) h[1] = (unsigned char)n;
+    else { h[1] = 126; h[2] = (unsigned char)(n >> 8); h[3] = (unsigned char)n; hl = 4; }
+    send(c, (const char *)h, hl, 0);
+    send(c, s, (int)n, 0);
+}
+
+static int recv_all(SOCKET c, unsigned char *b, int n)
+{
+    int got = 0, r;
+    while (got < n && (r = recv(c, (char *)b + got, n - got, 0)) > 0) got += r;
+    return got == n ? 0 : -1;
+}
+
+static void frame_skip(SOCKET c)           /* trame masquee du client, contenu ignore */
+{
+    unsigned char h[8], tmp[512];
+    size_t n;
+    if (recv_all(c, h, 2) != 0) return;
+    n = h[1] & 0x7F;
+    if (n == 126) { if (recv_all(c, h, 2) != 0) return; n = ((size_t)h[0] << 8) | h[1]; }
+    if (recv_all(c, h, 4) != 0) return;
+    while (n > 0) {
+        int k = n > sizeof tmp ? (int)sizeof tmp : (int)n;
+        if (recv_all(c, tmp, k) != 0) return;
+        n -= (size_t)k;
+    }
+}
+
+static DWORD WINAPI fake_obs(LPVOID unused)
+{
+    SOCKET c = accept(fake_listen, NULL, NULL);
+    char req[4096], key[128] = "", resp[256], acc[64];
+    unsigned char sha[20];
+    int n = 0, r;
+    BCRYPT_ALG_HANDLE alg = NULL;
+    (void)unused;
+    if (c == INVALID_SOCKET) return 0;
+    while (n < (int)sizeof req - 1 && (r = recv(c, req + n, (int)sizeof req - 1 - n, 0)) > 0) {
+        n += r;
+        req[n] = 0;
+        if (strstr(req, "\r\n\r\n")) break;
+    }
+    {
+        const char *k = strstr(req, "Sec-WebSocket-Key:");
+        if (k) {
+            size_t i = 0;
+            k += 18;
+            while (*k == ' ') k++;
+            while (k[i] && k[i] != '\r' && i < 60) { key[i] = k[i]; i++; }
+            key[i] = 0;
+        }
+    }
+    strcat(key, "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+    BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA1_ALGORITHM, NULL, 0);
+    BCryptHash(alg, NULL, 0, (PUCHAR)key, (ULONG)strlen(key), sha, 20);
+    BCryptCloseAlgorithmProvider(alg, 0);
+    b64_encode(sha, 20, acc, sizeof acc);
+    snprintf(resp, sizeof resp, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+             "Sec-WebSocket-Accept: %s\r\n\r\n", acc);
+    send(c, resp, (int)strlen(resp), 0);
+    frame_send(c, "{\"op\":0,\"d\":{\"obsWebSocketVersion\":\"5.0.0\",\"rpcVersion\":1}}");
+    frame_skip(c);                                         /* Identify */
+    frame_send(c, "{\"op\":2,\"d\":{\"negotiatedRpcVersion\":1}}");
+    Sleep(5000);                                           /* plus long que le delai de la poignee de main */
+    frame_send(c, "{\"op\":5,\"d\":{\"eventType\":\"CurrentProgramSceneChanged\",\"eventIntent\":4,"
+                  "\"eventData\":{\"sceneName\":\"Jeu\"}}}");
+    WaitForSingleObject(fake_done, 15000);
+    closesocket(c);
+    return 0;
+}
+
+static SOCKET listen_local(int *port)
+{
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    struct sockaddr_in a;
+    int len = (int)sizeof a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(s, (struct sockaddr *)&a, sizeof a) != 0 || listen(s, 4) != 0
+        || getsockname(s, (struct sockaddr *)&a, &len) != 0)
+        return INVALID_SOCKET;
+    *port = ntohs(a.sin_port);
+    return s;
+}
+
+/* Une connexion etablie survit a un silence d'OBS plus long que le delai de la poignee de main. */
+static void test_obs_live(void)
+{
+    int port = 0, scene = 0, drops = 0;
+    DWORD end;
+    MSG m;
+    HANDLE th;
+    obs_state st;
+    fake_listen = listen_local(&port);
+    CHECK(fake_listen != INVALID_SOCKET);
+    fake_done = CreateEventW(NULL, TRUE, FALSE, NULL);
+    th = CreateThread(NULL, 0, fake_obs, NULL, 0, NULL);
+    obs_configure("127.0.0.1", port, "");
+    obs_connect_async();
+    end = GetTickCount() + 15000;
+    while (!scene && (int)(end - GetTickCount()) > 0) {
+        while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_APP_OBS_CHANGED && m.wParam == OBS_CH_SCENE) scene = 1;
+            else if (m.message == WM_APP_OBS_CHANGED && m.wParam == 0xFF && !obs_connected()) drops++;
+            else if (m.message == WM_APP_OBS_LISTS) free((void *)m.lParam);
+            else DispatchMessageW(&m);
+        }
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+    }
+    CHECK(scene && drops == 0 && obs_connected());
+    obs_copy_state(&st);
+    CHECK_STR(st.scene, "Jeu");
+    SetEvent(fake_done);
+    WaitForSingleObject(th, 5000);
+    CloseHandle(th);
+    closesocket(fake_listen);
 }
 
 int main(void)
@@ -364,5 +493,8 @@ int main(void)
     test_actions();
     test_plugins();
     test_obs_silent();
+    test_obs_live();
+    obs_shutdown();
+    WSACleanup();
     FIN("test_win");
 }
