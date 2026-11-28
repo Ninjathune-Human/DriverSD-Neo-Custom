@@ -633,6 +633,29 @@ static void test_updater(void)
     }
 }
 
+/* La copie qui tourne reprend le demarrage avec Windows s'il est active (une ancienne copie y restait). */
+static void test_claim_run(void)
+{
+    const wchar_t *k = L"Software\\DriverSD-Neo-Custom-Test\\Run", *v = L"DriverSD-Neo Custom";
+    const wchar_t *autre = L"\"C:\\Program Files\\DriverSD-Neo-Custom\\DriverSD-Neo-Custom.exe\"";
+    wchar_t exe[MAX_PATH], want[MAX_PATH + 3], got[MAX_PATH + 3];
+    DWORD n = sizeof got;
+    HKEY key;
+    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\DriverSD-Neo-Custom-Test");
+    /* desactive : rien n'est cree */
+    CHECK(upd_claim_run(k, v) == 0);
+    CHECK(RegGetValueW(HKEY_CURRENT_USER, k, v, RRF_RT_REG_SZ, NULL, NULL, NULL) != ERROR_SUCCESS);
+    /* active vers une autre copie : la valeur pointe desormais vers cet exe */
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, k, 0, NULL, 0, KEY_SET_VALUE, NULL, &key, NULL) == ERROR_SUCCESS);
+    RegSetValueExW(key, v, 0, REG_SZ, (const BYTE *)autre, (DWORD)((wcslen(autre) + 1) * sizeof(wchar_t)));
+    RegCloseKey(key);
+    CHECK(upd_claim_run(k, v) == 1);
+    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    swprintf(want, MAX_PATH + 3, L"\"%ls\"", exe);
+    CHECK(RegGetValueW(HKEY_CURRENT_USER, k, v, RRF_RT_REG_SZ, NULL, got, &n) == ERROR_SUCCESS && wcscmp(got, want) == 0);
+    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\DriverSD-Neo-Custom-Test");
+}
+
 int main(void)
 {
     make_dir();
@@ -644,6 +667,7 @@ int main(void)
     test_obs_silent();
     test_obs_live();
     test_updater();
+    test_claim_run();
     obs_shutdown();
     WSACleanup();
     FIN("test_win");

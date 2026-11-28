@@ -19,6 +19,10 @@ int upd_download(const upd_info *info, unsigned char **data, size_t *len);   /* 
    n'est pas accessible en ecriture. 0 ; out = chemin du nouvel exe. */
 int upd_place(const wchar_t *exe, const unsigned char *data, size_t len, const wchar_t *fallback_dir,
               wchar_t *out, size_t outcap);
+/* Demarrage avec Windows active (valeur presente sous HKCU\key) : la valeur pointe desormais vers cet exe,
+   pour qu'une ancienne copie, ou celle d'avant une mise a jour deplacee, ne demarre plus a sa place.
+   1 repris ; 0 desactive ; -1 erreur. */
+int upd_claim_run(const wchar_t *key, const wchar_t *value);
 void upd_check_async(HWND notify, const char *current);
 void upd_install_async(HWND notify, const upd_info *info);
 

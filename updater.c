@@ -205,3 +205,21 @@ static void start(LPTHREAD_START_ROUTINE fn, HWND notify, const char *current, c
 
 void upd_check_async(HWND notify, const char *current) { start(check_thread, notify, current, NULL); }
 void upd_install_async(HWND notify, const upd_info *info) { start(install_thread, notify, NULL, info); }
+
+int upd_claim_run(const wchar_t *key, const wchar_t *value)
+{
+    wchar_t exe[MAX_PATH], cmd[MAX_PATH + 3];
+    DWORD n = GetModuleFileNameW(NULL, exe, MAX_PATH);
+    HKEY k;
+    LONG r;
+    if (n == 0 || n >= MAX_PATH) return -1;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &k) != ERROR_SUCCESS) return 0;
+    if (RegQueryValueExW(k, value, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) {
+        RegCloseKey(k);
+        return 0;
+    }
+    swprintf(cmd, MAX_PATH + 3, L"\"%ls\"", exe);
+    r = RegSetValueExW(k, value, 0, REG_SZ, (const BYTE *)cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
+    RegCloseKey(k);
+    return r == ERROR_SUCCESS ? 1 : -1;
+}

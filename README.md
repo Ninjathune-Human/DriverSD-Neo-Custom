@@ -34,7 +34,7 @@ Neo ──USB (HID)──> DriverSD-Neo Custom ──> Ouvrir, Raccourci, Dossie
 3. Placez-le dans votre dossier utilisateur : tapez `%LOCALAPPDATA%\Programs` dans la barre d'adresse de l'Explorateur, créez-y le dossier `DriverSD-Neo Custom` et mettez-y l'exe. Les mises à jour peuvent alors remplacer l'exe sans rien demander à Windows. Aucun droit administrateur n'est nécessaire.
 4. Lancez-le. Windows peut afficher un écran SmartScreen bleu, car l'exécutable n'est pas signé : cliquez sur **Informations complémentaires > Exécuter quand même**.
 
-Au premier lancement, le Neo affiche une page vide, « Page 1 », et le lancement au démarrage de Windows est **activé** (décochable dans le menu). L'application s'installe dans la zone de notification ; si l'icône n'est pas visible, elle se trouve sous la flèche « Afficher les icônes cachées ».
+Au premier lancement, le Neo affiche une page vide, « Page 1 », et le lancement au démarrage de Windows est **activé** (décochable dans le menu). S'il est activé, il lance toujours la dernière copie ouverte de l'application, jamais une ancienne copie restée ailleurs. L'application s'installe dans la zone de notification ; si l'icône n'est pas visible, elle se trouve sous la flèche « Afficher les icônes cachées ».
 
 La fenêtre de réglage utilise le runtime Microsoft Edge WebView2, présent sur Windows 11 et sur la plupart des Windows 10 à jour. S'il manque, l'application l'indique et donne le lien de téléchargement.
 

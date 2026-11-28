@@ -1187,6 +1187,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
     g_inst = inst;
     render_init();                      /* COM (STA) et WIC : rendu, dialogues, WebView2 */
     first_run();
+    upd_claim_run(KEY_RUN, VALUE_RUN);   /* la copie qui tourne demarre avec Windows, pas une ancienne */
     if (autostart_enabled()) autostart_write();   /* exe deplace depuis l'activation, ou mis a jour ailleurs */
     {   /* ancien exe laisse par une mise a jour en place */
         wchar_t old[MAX_PATH + 8];
