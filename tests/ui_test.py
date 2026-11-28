@@ -205,7 +205,14 @@ def run(browser, touch):
 
     # glisser l'action d'un plug-in sur une touche
     page.click("[role=tab] >> text=Plug-ins")
-    x0, y0 = center('[data-plugin][data-action="dicter"]')
+    tile = '[data-plugin][data-action="dicter"] .pl-key'
+    tb = box(tile)
+    check(tb is not None and tb["width"] >= 56 and abs(tb["width"] - tb["height"]) < 1,
+          f"vignette de l'action en forme de touche : {tb}")
+    check(page.eval_on_selector(tile, "e => getComputedStyle(e).boxShadow.split('rgba').length > 2"),
+          "vignette en relief (ombre portee)")
+    check(page.locator('[data-plugin][data-action="dicter"] .grip').count() == 1, "poignee de glisser visible")
+    x0, y0 = center(tile)
     kx, ky = center(".neo-key >> nth=0")
     page.mouse.move(x0, y0)
     page.mouse.down()
@@ -261,6 +268,11 @@ def run(browser, touch):
     # plug-ins
     page.click("[role=tab] >> text=Plug-ins")
     check(page.locator("text=Désinstaller").first.is_visible(), "Desinstaller visible")
+    un = page.locator("[data-uninstall]").first
+    check(un.get_attribute("data-variant") == "discret", "Desinstaller en action discrete")
+    check(un.evaluate("e => getComputedStyle(e).color") == page.evaluate(
+        "(() => { const s = document.createElement('span'); s.style.color = 'var(--text-2)'; document.body.append(s);"
+        " const c = getComputedStyle(s).color; s.remove(); return c; })()"), "Desinstaller en gris, pas en rouge")
 
     # mise a jour : bouton dans l'en-tete, sans deplacer Configuration
     check(page.locator("#update-btn").count() == 0, "pas de bouton sans mise a jour")

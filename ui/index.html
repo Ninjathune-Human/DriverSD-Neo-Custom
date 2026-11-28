@@ -175,14 +175,27 @@ h2 { margin: 2px 0 8px; font-size: 1.25rem; font-weight: 600; }
 }
 .row b { display: block; font-size: .9375rem; font-weight: 600; }
 .row small { display: block; font-size: .75rem; color: var(--text-2); margin-top: 2px; }
-.row.sm { min-height: 48px; padding: 6px 12px; }
 .row[data-plugin] { touch-action: none; cursor: grab; }
+.row[data-plugin]:active { cursor: grabbing; }
 .page-ind .btn.drop { box-shadow: 0 0 0 2px var(--accent); }
-.row.sm b { font-size: .8125rem; }
+/* Action d'un plug-in : une touche en relief, a prendre et poser sur le Neo */
+.pl-act { background: transparent; margin: 0 -8px; width: calc(100% + 16px); padding: 8px; }
+.pl-act > span:nth-child(2) { flex: 1; min-width: 0; }
+.pl-key {
+  width: 64px; height: 64px; flex: none; border-radius: 14px; background: var(--key); color: var(--key-text);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 0 0 1px var(--key-line), 0 1px 2px rgba(0,0,0,.35), 0 6px 14px rgba(0,0,0,.28);
+  transition: translate .15s var(--ease), box-shadow .15s;
+}
+.pl-key img { width: 32px; height: 32px; pointer-events: none; }
+.pl-key svg { width: 26px; height: 26px; }
+@media (hover: hover) { .pl-act:hover .pl-key { translate: 0 -2px; box-shadow: inset 0 0 0 1px var(--key-line), 0 2px 4px rgba(0,0,0,.35), 0 10px 22px rgba(0,0,0,.32); } }
+.pl-act .grip { width: 20px; height: 20px; flex: none; color: var(--text-3); }
+.card-head .btn[data-uninstall] { --btn-fg: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .pl-key { transition: none; } .pl-act:hover .pl-key { translate: none; } }
 .row[aria-checked="true"] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
 @media (hover: hover) { .row:hover { background: color-mix(in oklab, var(--surface-2), var(--text) 5%); } }
 .ico { width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--surface); display: flex; align-items: center; justify-content: center; }
-.row.sm .ico { width: 32px; height: 32px; }
 .ico svg { width: 20px; height: 20px; }
 .stack { display: flex; flex-direction: column; gap: 6px; }
 .preview { display: flex; gap: 16px; align-items: center; }
@@ -324,7 +337,8 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     bar: '<rect x="2.5" y="7" width="15" height="6" rx="2"/>',
     plus: '<path d="M10 4v12M4 10h12"/>',
     left: '<path d="M8.5 3.5L5 7l3.5 3.5"/>', right: '<path d="M5.5 3.5L9 7l-3.5 3.5"/>',
-    chev: '<path d="M6 8l4 4 4-4"/>'
+    chev: '<path d="M6 8l4 4 4-4"/>',
+    grip: '<circle cx="7.5" cy="5" r=".6"/><circle cx="12.5" cy="5" r=".6"/><circle cx="7.5" cy="10" r=".6"/><circle cx="12.5" cy="10" r=".6"/><circle cx="7.5" cy="15" r=".6"/><circle cx="12.5" cy="15" r=".6"/>'
   };
   const svg = (k, cls, vb) => `<svg class="${cls || ""}" viewBox="${vb || "0 0 20 20"}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">${I[k]}</svg>`;
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -594,10 +608,11 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   function panelPlugins() {
     const sel = ui.sel && ui.sel.type === "key" ? `Touche ${ui.sel.k + 1} \u00b7 ${esc(S.pages[page()].name)}` : "Aucune touche choisie";
     const cards = (S.plugins || []).map(p => `<div class="card"><div class="card-head">
-        <div class="inline"><span class="ico" style="background:var(--key);color:var(--key-text)">${p.actions[0] && p.actions[0].icon ? `<img src="${esc(p.actions[0].icon)}" alt="" width="28" height="28">` : svg("plugin")}</span>
-        <span><b style="display:block;font-size:.9375rem">${esc(p.name)}</b><small class="muted">Version ${esc(p.version || "?")} \u00b7 ${esc(p.author || "")}</small></span></div>
-        <button type="button" class="btn" data-variant="destructif" data-uninstall="${esc(p.id)}"><span>D\u00e9sinstaller</span></button></div>
-        ${p.actions.map(a => `<button type="button" class="row sm" data-plugin="${esc(p.id)}" data-action="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(a.description)}</small></span></button>`).join("")}</div>`).join("");
+        <span><b style="display:block;font-size:.9375rem">${esc(p.name)}</b><small class="muted">Version ${esc(p.version || "?")} \u00b7 ${esc(p.author || "")}</small></span>
+        <button type="button" class="btn" data-variant="discret" data-uninstall="${esc(p.id)}"><span>D\u00e9sinstaller</span></button></div>
+        ${p.actions.map(a => `<button type="button" class="row pl-act" data-plugin="${esc(p.id)}" data-action="${esc(a.id)}">
+          <span class="pl-key">${a.icon ? `<img src="${esc(a.icon)}" alt="">` : svg("plugin")}</span>
+          <span><b>${esc(a.name)}</b><small>${esc(a.description)}</small></span>${svg("grip", "grip")}</button>`).join("")}</div>`).join("");
     return `<span class="lbl">${sel}</span><h2>Plug-ins install\u00e9s</h2>
       ${cards || '<p class="muted">Aucun plug-in pour l\'instant.</p>'}
       <button type="button" class="dropzone" id="dropzone"><b>D\u00e9poser un plug-in ici</b><span class="muted">Fichier .zip : un nom, des ic\u00f4nes, un script</span></button>
