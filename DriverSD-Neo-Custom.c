@@ -97,6 +97,7 @@ static int         g_removed, g_resumed, g_quitting, g_retries;
 static int         g_alert[PAGE_KEYS];
 static struct { unsigned short vk[4]; int count; } g_held[PAGE_KEYS];
 static struct { unsigned char *jpeg; size_t len; } g_sent[PAGE_KEYS + 1];   /* ce qu'affiche le Neo ; [8] : Infobar */
+static int g_touch_sent = -1;   /* eclairage des boutons de page envoye au Neo ; -1 : inconnu (remise a zero) */
 static plslot      g_pl[MAX_PAGES][PAGE_KEYS];
 static icon96      g_act[ACT_ICONS];
 static int         g_act_ok[ACT_ICONS];                                       /* 0 a charger, 1 pret, -1 absent */
@@ -297,6 +298,7 @@ static void forget_sent(void)
         g_sent[i].jpeg = NULL;
         g_sent[i].len = 0;
     }
+    g_touch_sent = -1;
 }
 
 static void refresh_bar(void)
@@ -314,6 +316,8 @@ static void refresh_device(void)
     for (k = 0; k < PAGE_KEYS && neo_is_open(); k++)
         if (render_slot(g_page, k, g_alert[k] ? RK_ALERT : 0, &j, &n) == 0) send_slot(k, j, n);
     refresh_bar();
+    if (neo_is_open() && g_touch_sent != g_cfg.touch_light && neo_set_touch_light(g_cfg.touch_light) == 0)
+        g_touch_sent = g_cfg.touch_light;
 }
 
 /* ---- Minuteurs ---- */

@@ -19,5 +19,8 @@ int neo_is_open(void);
 unsigned neo_session(void);
 int neo_set_key(int key, const unsigned char *jpeg, size_t len);
 int neo_set_bar(const unsigned char *jpeg, size_t len);
+/* Boutons tactiles eclaires en blanc (on) ou eteints. 0 si les deux reglages sont passes ;
+   un echec ne ferme pas le Neo (reessai au prochain rafraichissement). */
+int neo_set_touch_light(int on);
 
 #endif

@@ -194,3 +194,16 @@ int neo_set_bar(const unsigned char *jpeg, size_t len)
 {
     return send_image(NEO_TARGET_BAR, jpeg, len);
 }
+
+int neo_set_touch_light(int on)
+{
+    unsigned char feat[64];
+    int t, v = on ? 255 : 0, rc = 0;
+    if (!neo_is_open() || g_feat_len < NEO_FEATURE_LEN || g_feat_len > sizeof feat) return -1;
+    for (t = 0; t < NEO_TOUCH; t++) {
+        memset(feat, 0, sizeof feat);
+        neo_build_touch_color(feat, sizeof feat, t, v, v, v);
+        if (!HidD_SetFeature(g_wr, feat, g_feat_len)) rc = -1;
+    }
+    return rc;
+}
