@@ -111,7 +111,7 @@ static int apply(deck_config *c, int *current, const jval *v, um_result *r)
     /* messages qui visent une touche */
     if (strcmp(t, "key.set") == 0 || strcmp(t, "key.title") == 0 || strcmp(t, "key.clear") == 0
         || strcmp(t, "open.browse") == 0 || strcmp(t, "icon.browse") == 0
-        || strcmp(t, "open.file") == 0 || strcmp(t, "icon.file") == 0) {
+        || strcmp(t, "open.file") == 0 || strcmp(t, "icon.file") == 0 || strcmp(t, "open.target") == 0) {
         deck_key *k;
         if (page_key(c, v, r)) return err(r, "Touche inconnue.");
         k = &c->pages[r->page].keys[r->key];
@@ -119,6 +119,12 @@ static int apply(deck_config *c, int *current, const jval *v, um_result *r)
         if (strcmp(t, "icon.browse") == 0) return r->effect = UM_BROWSE_ICON;
         if (strcmp(t, "open.file") == 0) return r->effect = UM_FILE_OPEN;
         if (strcmp(t, "icon.file") == 0) return r->effect = UM_FILE_ICON;
+        if (strcmp(t, "open.target") == 0) {   /* adresse ou chemin saisi : titre et icone proposes par l'exe */
+            const char *target = json_str(json_get(v, "target"), "");
+            if (!*target || strlen(target) >= sizeof k->target) return err(r, "Cible invalide.");
+            utf8_copy(r->text, sizeof r->text, target);
+            return r->effect = UM_OPEN_TARGET;
+        }
         if (strcmp(t, "key.clear") == 0) {
             cfg_clear_key(k);
             return r->effect = UM_CHANGED;

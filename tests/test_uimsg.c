@@ -66,6 +66,11 @@ static void test_effects(void)
     CHECK(A("{\"t\":\"open.file\",\"page\":0,\"key\":5}") == UM_FILE_OPEN && r.key == 5);
     CHECK(A("{\"t\":\"icon.file\",\"page\":0,\"key\":6}") == UM_FILE_ICON && r.key == 6);
     CHECK(A("{\"t\":\"open.browse\",\"page\":3,\"key\":3}") == UM_ERROR);
+    /* adresse ou chemin saisi pour une touche vide (relecture finale) */
+    CHECK(A("{\"t\":\"open.target\",\"page\":0,\"key\":2,\"target\":\"steam://rungameid/1\"}") == UM_OPEN_TARGET);
+    CHECK(r.page == 0 && r.key == 2 && strcmp(r.text, "steam://rungameid/1") == 0);
+    CHECK(A("{\"t\":\"open.target\",\"page\":0,\"key\":2,\"target\":\"\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"open.target\",\"page\":0,\"key\":9,\"target\":\"x\"}") == UM_ERROR);
     CHECK(A("{\"t\":\"obs.conn\",\"host\":\"h\",\"port\":4455,\"password\":\"p\"}") == UM_OBS_CONN);
     CHECK(strcmp(r.text, "h") == 0 && r.num == 4455 && strcmp(r.text2, "p") == 0 && r.has_text2 == 1);
     CHECK(A("{\"t\":\"obs.conn\",\"host\":\"h\",\"port\":4455}") == UM_OBS_CONN && r.has_text2 == 0);

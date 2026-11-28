@@ -1,6 +1,7 @@
 /* Tests des modules Windows (lances en CI sur windows-latest). */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
 #include <windows.h>
 #include <stdlib.h>
 #include "check.h"
@@ -11,6 +12,7 @@
 #include "b64.h"
 #include "actions.h"
 #include "plugins.h"
+#include "obs.h"
 #include <shlobj.h>
 
 static wchar_t dir[MAX_PATH];
@@ -194,6 +196,21 @@ static void test_actions(void)
     free(b);
     CHECK(act_open("C:\\nexiste\\pas.exe") == -1);
     CHECK(act_open("") == -1);
+    {   /* un exe lance par une touche demarre dans son propre dossier (relecture finale) */
+        wchar_t sub[MAX_PATH], out[MAX_PATH], cmdf[MAX_PATH];
+        char *u;
+        int i;
+        swprintf(sub, MAX_PATH, L"%ls\\jeu", dir);
+        CreateDirectoryW(sub, NULL);
+        swprintf(cmdf, MAX_PATH, L"%ls\\lancer.cmd", sub);
+        swprintf(out, MAX_PATH, L"%ls\\cwd.txt", sub);
+        file_write(cmdf, "@cd > cwd.txt\r\n", 15);
+        u = w_to_u8(cmdf);
+        CHECK(u && act_open(u) == 0);
+        free(u);
+        for (i = 0; i < 100 && GetFileAttributesW(out) == INVALID_FILE_ATTRIBUTES; i++) Sleep(100);
+        CHECK(GetFileAttributesW(out) != INVALID_FILE_ATTRIBUTES);
+    }
 }
 
 /* ---------- plugins ---------- */
@@ -304,6 +321,40 @@ static void test_plugins(void)
     CHECK(plugins_uninstall(dir, "test.ok") == 0 && plugins_find("test.ok") == NULL);
 }
 
+/* OBS : un service qui accepte la connexion sans jamais repondre ne bloque pas la touche (relecture finale). */
+static void test_obs_silent(void)
+{
+    WSADATA w;
+    SOCKET s;
+    struct sockaddr_in a;
+    int len = (int)sizeof a, got = 0;
+    DWORD end;
+    MSG m;
+    WSAStartup(MAKEWORD(2, 2), &w);
+    s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(bind(s, (struct sockaddr *)&a, sizeof a) == 0 && listen(s, 4) == 0
+          && getsockname(s, (struct sockaddr *)&a, &len) == 0);
+    obs_init(hwnd_test);
+    obs_configure("127.0.0.1", ntohs(a.sin_port), "");
+    obs_press(OBS_RECORD, NULL, 0, 3);
+    end = GetTickCount() + 8000;
+    while (!got && (int)(end - GetTickCount()) > 0) {
+        while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_APP_OBS_ERROR && m.wParam == 3) got = 1;
+            else if (m.message == WM_APP_OBS_LISTS) free((void *)m.lParam);
+            else DispatchMessageW(&m);
+        }
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+    }
+    CHECK(got);
+    obs_shutdown();
+    closesocket(s);
+    WSACleanup();
+}
+
 int main(void)
 {
     make_dir();
@@ -312,5 +363,6 @@ int main(void)
     test_render();
     test_actions();
     test_plugins();
+    test_obs_silent();
     FIN("test_win");
 }

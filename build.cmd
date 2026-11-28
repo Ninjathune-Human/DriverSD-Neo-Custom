@@ -34,8 +34,8 @@ for /f "usebackq tokens=1*" %%a in ("tests\pure.list") do (
 )
 
 rem Tests des modules Windows
-set "WIN_SRC=config.c render.c actions.c plugins.c pluginmf.c model.c json.c"
-set "WIN_LIBS=user32.lib gdi32.lib shell32.lib ole32.lib oleaut32.lib advapi32.lib crypt32.lib windowscodecs.lib"
+set "WIN_SRC=config.c render.c actions.c plugins.c pluginmf.c model.c json.c obs.c obsproto.c"
+set "WIN_LIBS=user32.lib gdi32.lib shell32.lib ole32.lib oleaut32.lib advapi32.lib crypt32.lib windowscodecs.lib winhttp.lib ws2_32.lib"
 cl %CFLAGS% tests\test_win.c %WIN_SRC% /Fe:tests\bin\test_win.exe /Fo:tests\bin\ /link %WIN_LIBS%
 if errorlevel 1 exit /b 1
 tests\bin\test_win.exe

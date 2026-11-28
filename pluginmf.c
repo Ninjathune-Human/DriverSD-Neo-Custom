@@ -157,17 +157,21 @@ int pl_state_from_output(const pl_action *a, const char *out, size_t len)
 {
     size_t i = len, start, end;
     if (!out || !len) return -1;
-    /* derniere ligne non vide */
-    while (i > 0 && (out[i - 1] == '\n' || out[i - 1] == '\r')) i--;
-    end = i;
-    while (i > 0 && out[i - 1] != '\n') i--;
-    start = i;
-    if (end - start > 5 && memcmp(out + start, "ETAT:", 5) == 0) {
-        size_t n = end - start - 5;
-        int s;
-        for (s = 0; s < a->state_count; s++)
-            if (strlen(a->states[s].name) == n && memcmp(a->states[s].name, out + start + 5, n) == 0)
-                return s;
+    /* derniere ligne de la forme ETAT:<nom>, en remontant depuis la fin */
+    while (i > 0) {
+        end = i;
+        while (i > 0 && out[i - 1] != '\n') i--;
+        start = i;
+        if (i > 0) i--;
+        while (end > start && out[end - 1] == '\r') end--;
+        if (end - start >= 5 && memcmp(out + start, "ETAT:", 5) == 0) {
+            size_t n = end - start - 5;
+            int s;
+            for (s = 0; s < a->state_count; s++)
+                if (n && strlen(a->states[s].name) == n && memcmp(a->states[s].name, out + start + 5, n) == 0)
+                    return s;
+            return -1;
+        }
     }
     return -1;
 }

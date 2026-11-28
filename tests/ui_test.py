@@ -51,6 +51,24 @@ def run(browser, touch):
     page.click(".neo-key >> nth=7")
     page.click("text=Ouvrir une application")
     check(last() == {"t": "open.browse", "page": 0, "key": 7}, f"open.browse : {last()}")
+    # dialogue annule : le champ Cible reste pour saisir une adresse (relecture finale)
+    page.fill("#f-target", "steam://rungameid/1")
+    page.press("#f-target", "Enter")
+    check(last() == {"t": "open.target", "page": 0, "key": 7, "target": "steam://rungameid/1"}, f"open.target : {last()}")
+    # une image SVG deposee sur l'apercu est refusee sans rien envoyer
+    page.wait_for_selector("#f-icon")
+    n = len(sent())
+    page.evaluate("""() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }));
+        const t = document.querySelector('#f-icon');
+        t.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true }));
+        t.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }));
+    }""")
+    check(len(sent()) == n, f"svg refuse : {sent()[n:]}")
+    check(page.locator(".toast.show").count() == 1, "svg refuse : message affiche")
+    page.click(".neo-key >> nth=7")
+    page.click("text=Vider la touche")
 
     page.click(".neo-key >> nth=7")
     page.click("button:has-text('Raccourci')")

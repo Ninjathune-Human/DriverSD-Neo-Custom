@@ -602,7 +602,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     if (!b) return;
     const k = ui.sel && ui.sel.k;
     switch (b.dataset.act) {
-      case "pick-open": return post({ t: "open.browse", page: page(), key: k });
+      case "pick-open": ui.draft = "open"; renderPanel(true); return post({ t: "open.browse", page: page(), key: k });
       case "pick-hotkey": ui.draft = "hotkey"; ui.capture = true; return renderPanel(true);
       case "pick-obs": ui.draft = "obs"; needLists(); return renderPanel(true);
       case "pick-folder": ui.draft = "folder"; return renderPanel(true);
@@ -625,7 +625,10 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   $("#panel").addEventListener("change", e => {
     const t = e.target, k = ui.sel && ui.sel.k;
     if (t.id === "f-title") post({ t: "key.title", page: page(), key: k, title: t.value.trim() });
-    else if (t.id === "f-target" && t.value.trim()) setAction({ type: "open", target: t.value.trim() });
+    else if (t.id === "f-target" && t.value.trim()) {
+      if (keyAt(k)) setAction({ type: "open", target: t.value.trim() });
+      else post({ t: "open.target", page: page(), key: k, target: t.value.trim() });   /* titre et icone proposes par l'exe */
+    }
     else if (t.id === "f-folder") setAction({ type: "folder", page: +t.value });
     else if (t.id === "f-obsname" && t.value) {
       const key = keyAt(k);
@@ -676,7 +679,10 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     const t = dropTarget(e), f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (!t || !f) return;
     if (t.id === "dropzone") return post({ t: "plugin.zip" }, [f]);
-    if (t.id === "f-icon") return post({ t: "icon.file", page: page(), key: ui.sel.k }, [f]);
+    if (t.id === "f-icon") {
+      if (/\.svg$/i.test(f.name)) return toast("Les images SVG ne sont pas prises en charge : utilise un PNG, JPG ou ICO.");
+      return post({ t: "icon.file", page: page(), key: ui.sel.k }, [f]);
+    }
     const k = +t.dataset.k;
     ui.sel = { type: "key", k }; ui.tab = "touches";
     post({ t: "open.file", page: page(), key: k }, [f]);
@@ -773,6 +779,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       case "key.clear": P[m.page].keys[m.key] = null; return send();
       case "key.set": { const o = P[m.page].keys[m.key]; P[m.page].keys[m.key] = { title: o ? o.title : "", action: m.action, img: null }; return send(); }
       case "key.title": P[m.page].keys[m.key].title = m.title; return send();
+      case "open.target": P[m.page].keys[m.key] = { title: "", action: { type: "open", target: m.target }, img: null }; return send();
       case "bar.mode": M.infobar = m.mode; return send();
       case "obs.lists": return setTimeout(() => onMessage({ t: "obs.lists", scenes: ["Jeu", "Pause", "Discussion"], inputs: ["Micro", "Son du bureau"] }), 0);
     }

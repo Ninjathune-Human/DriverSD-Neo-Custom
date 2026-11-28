@@ -132,6 +132,10 @@ static void test_output(void)
     CHECK(OUT(a, "x\r\nETAT:REC\r\n") == 1);
     CHECK(OUT(a, "ETAT:REC\nETAT:IDLE\n") == 0);
     CHECK(OUT(a, "Dictee demarree.\nETAT:REC") == 1);
+    /* la derniere ligne ETAT: compte, meme suivie d'autres lignes (relecture finale) */
+    CHECK(OUT(a, "ETAT:REC\nTermine.\n") == 1);
+    CHECK(OUT(a, "ETAT:REC\r\nAvertissement\r\n\r\n") == 1);
+    CHECK(OUT(a, "ETAT:IDLE\nETAT:REC\nfin") == 1);
     CHECK(OUT(a, "ETAT:AUTRE\n") == -1);
     CHECK(OUT(a, "rien\n") == -1);
     CHECK(OUT(a, "ETAT:\n") == -1);
