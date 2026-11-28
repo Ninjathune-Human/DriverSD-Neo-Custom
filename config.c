@@ -22,7 +22,8 @@ int cfgfile_dir(wchar_t *out, size_t n)
     if (SUCCEEDED(SHGetKnownFolderPath(&FOLDERID_RoamingAppData, 0, NULL, &base))) {
         if (swprintf(out, n, L"%ls\\DriverSD-Neo Custom", base) > 0) {
             CreateDirectoryW(out, NULL);
-            rc = GetFileAttributesW(out) & FILE_ATTRIBUTE_DIRECTORY ? 0 : -1;
+            DWORD a = GetFileAttributesW(out);
+            rc = a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) ? 0 : -1;
         }
         CoTaskMemFree(base);
     }

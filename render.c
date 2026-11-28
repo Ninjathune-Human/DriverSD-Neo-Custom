@@ -425,7 +425,7 @@ int render_bar_clock(const SYSTEMTIME *t, int flags, unsigned char **jpeg, size_
     surface s;
     int rc = -1;
     wchar_t hm[8], date[64];
-    swprintf(hm, 8, L"%02u:%02u", t->wHour, t->wMinute);
+    swprintf(hm, 8, L"%02d:%02d", (int)t->wHour, (int)t->wMinute);
     if (!GetDateFormatEx(L"fr-FR", 0, t, L"dddd dd/MM", date, 64, NULL)) date[0] = 0;
     if (surf_open(&s, 248, 58) == 0) {
         RECT r1 = { 16, 0, 140, 58 }, r2 = { 120, 0, 232, 58 };
