@@ -147,7 +147,7 @@ static int source_to_icon(IWICBitmapSource *src, icon96 *out)
 {
     IWICFormatConverter *conv = NULL;
     UINT w = 0, h = 0, dw, dh;
-    unsigned char *full = NULL, *small = NULL;
+    unsigned char *full = NULL, *reduit = NULL;
     HRESULT hr = IWICImagingFactory_CreateFormatConverter(wic, &conv);
     int rc = -1;
     if (SUCCEEDED(hr)) hr = IWICFormatConverter_Initialize(conv, src, &GUID_WICPixelFormat32bppPBGRA,
@@ -160,18 +160,18 @@ static int source_to_icon(IWICBitmapSource *src, icon96 *out)
             dh = h >= w ? 96 : (h * 96 + w / 2) / w;
             if (!dw) dw = 1;
             if (!dh) dh = 1;
-            small = (unsigned char *)malloc((size_t)dw * dh * 4);
-            if (small && scale_bgra(full, (int)w, (int)h, small, (int)dw, (int)dh) == 0) {
+            reduit = (unsigned char *)malloc((size_t)dw * dh * 4);
+            if (reduit && scale_bgra(full, (int)w, (int)h, reduit, (int)dw, (int)dh) == 0) {
                 UINT y, ox = (96 - dw) / 2, oy = (96 - dh) / 2;
                 memset(out->px, 0, sizeof out->px);
                 for (y = 0; y < dh; y++)
-                    memcpy(out->px + ((oy + y) * 96 + ox) * 4, small + (size_t)y * dw * 4, (size_t)dw * 4);
+                    memcpy(out->px + ((oy + y) * 96 + ox) * 4, reduit + (size_t)y * dw * 4, (size_t)dw * 4);
                 rc = 0;
             }
         }
     }
     free(full);
-    free(small);
+    free(reduit);
     if (conv) IWICFormatConverter_Release(conv);
     return rc;
 }
@@ -346,13 +346,13 @@ static void opaque(surface *s)
 
 static void blend_icon(surface *s, const icon96 *icon, int size, int ox, int oy)
 {
-    unsigned char *small = (unsigned char *)malloc((size_t)size * size * 4);
+    unsigned char *reduit = (unsigned char *)malloc((size_t)size * size * 4);
     int x, y;
-    if (!small) return;
-    if (scale_bgra(icon->px, 96, 96, small, size, size) == 0) {
+    if (!reduit) return;
+    if (scale_bgra(icon->px, 96, 96, reduit, size, size) == 0) {
         for (y = 0; y < size; y++)
             for (x = 0; x < size; x++) {
-                const unsigned char *p = small + ((size_t)y * size + x) * 4;
+                const unsigned char *p = reduit + ((size_t)y * size + x) * 4;
                 unsigned char *d = s->px + ((size_t)(oy + y) * s->w + ox + x) * 4;
                 int inv = 255 - p[3];
                 d[0] = (unsigned char)(p[0] + d[0] * inv / 255);
@@ -360,7 +360,7 @@ static void blend_icon(surface *s, const icon96 *icon, int size, int ox, int oy)
                 d[2] = (unsigned char)(p[2] + d[2] * inv / 255);
             }
     }
-    free(small);
+    free(reduit);
 }
 
 #define C_TEXT RGB(0xED, 0xED, 0xEA)
