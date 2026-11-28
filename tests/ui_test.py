@@ -104,6 +104,7 @@ def run(browser, touch):
     check(last() == {"t": "bar.mode", "mode": "clock"}, f"bar.mode : {last()}")
 
     # eclairage des boutons de page : interrupteur, allume par defaut
+    page.wait_for_timeout(60)   # reponse asynchrone du pont simule a bar.mode : le panneau est redessine
     sw = page.locator('#touch-light[role="switch"]')
     check(sw.count() == 1 and sw.is_visible(), "interrupteur d'eclairage visible")
     check(sw.get_attribute("aria-checked") == "true", "eclairage allume par defaut")
