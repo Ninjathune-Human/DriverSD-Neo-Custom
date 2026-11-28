@@ -72,13 +72,13 @@ Chaque modification est enregistrée aussitôt.
 
 ## Mises à jour
 
-Une minute après le démarrage, puis une fois par jour, l'application demande à GitHub quelle est la dernière version publiée. C'est sa seule connexion à Internet.
+Une minute après le démarrage, puis une fois par jour, l'application demande à GitHub quelle est la dernière version publiée. C'est la seule connexion à Internet qu'elle fait d'elle-même ; le téléchargement n'a lieu que quand vous cliquez.
 
 - **Pastille** : si une version plus récente existe, un point rouge apparaît sur l'icône, « Mettre à jour vers v1.0.N » en tête de son menu, et un bouton **Mettre à jour** dans l'en-tête de la fenêtre.
 - **Installation**, en un clic sur l'un ou l'autre :
   - l'application télécharge le nouvel exe et vérifie son empreinte SHA-256 publiée par GitHub ;
   - elle met le nouvel exe à la place de l'ancien, puis redémarre ;
-  - le Neo revient sur sa page, et une notification confirme la version installée.
+  - le Neo se rallume sur la page 1, et une notification confirme la version installée.
 - **Réglages** : pages, touches, plugins, Infobar et connexion OBS sont conservés. Ils sont dans `%APPDATA%\DriverSD-Neo Custom`, hors de l'exe.
 - **Dossier protégé** : si l'exe est dans un dossier qui n'accepte pas l'écriture, comme `C:\Program Files`, la mise à jour s'installe dans `%LOCALAPPDATA%\Programs\DriverSD-Neo Custom`. Le lancement au démarrage y pointe désormais, et une notification indique que l'ancien dossier peut être supprimé.
 - **En cas d'échec** (réseau, fichier différent de celui publié, écriture refusée), rien n'est remplacé et un message dit pourquoi.

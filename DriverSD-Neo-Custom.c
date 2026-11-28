@@ -52,6 +52,7 @@
 #define DELAY_UPDATE_FIRST 60000u
 #define DELAY_UPDATE_DAY   86400000u
 #define DELAY_OLD_EXIT_MS  10000         /* attente de l'ancien exe apres une mise a jour */
+#define DELAY_OLD_EXIT_EXTRA_MS 30000    /* puis attente du verrou d'instance qu'il libere */
 #define DELAY_RESCAN_MS  500
 #define DELAY_OBS_MS     10000
 #define DELAY_ALERT_MS   1500
@@ -1169,8 +1170,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
         }
     }
 
-    mutex = CreateMutexW(NULL, FALSE, L"DriverSD-Neo-Custom.Instance");
-    if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    {   /* Une seule instance. Apres une mise a jour, l'ancien exe peut mettre plus de 10 s a se fermer
+           (OBS, script de plugin) : on l'attend encore, sans abandonner en silence. */
+        DWORD t0 = GetTickCount();
+        int exists;
+        for (;;) {
+            mutex = CreateMutexW(NULL, FALSE, L"DriverSD-Neo-Custom.Instance");
+            exists = mutex && GetLastError() == ERROR_ALREADY_EXISTS;
+            if (!exists || !after || GetTickCount() - t0 >= DELAY_OLD_EXIT_EXTRA_MS) break;
+            CloseHandle(mutex);
+            Sleep(250);
+        }
+        if (exists) return 0;
+    }
 
     g_inst = inst;
     render_init();                      /* COM (STA) et WIC : rendu, dialogues, WebView2 */

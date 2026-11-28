@@ -28,6 +28,14 @@ jobs:
           APP_VERSION: 1.0.${{ github.run_number }}
         run: call build.cmd
 
+      - name: Vérifier le numéro de version inscrit dans l'exécutable
+        shell: pwsh
+        run: |
+          $v = "1.0.${{ github.run_number }}"
+          $s = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes("DriverSD-Neo-Custom.exe"))
+          if (-not $s.Contains($v)) { Write-Error "Version $v absente de DriverSD-Neo-Custom.exe"; exit 1 }
+          Write-Host "Version $v inscrite dans l'exe"
+
       - name: Fabriquer le zip du plugin Dictée Claude
         shell: cmd
         run: |
