@@ -49,7 +49,15 @@ for %%f in (neo.c obs.c ui.c) do (
     )
 )
 
-if not exist DriverSD-Neo-Custom.c goto :fin
+rem Application : runtime statique (/MT), WebView2 lie en statique
+if not exist obj mkdir obj
+rc /nologo /fo obj\DriverSD-Neo-Custom.res DriverSD-Neo-Custom.rc
+if errorlevel 1 exit /b 1
+set "APP_SRC=DriverSD-Neo-Custom.c config.c render.c actions.c plugins.c pluginmf.c model.c json.c uimsg.c neo.c obs.c obsproto.c ui.c"
+set "APP_LIBS=user32.lib gdi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib advapi32.lib crypt32.lib windowscodecs.lib hid.lib setupapi.lib winhttp.lib bcrypt.lib shlwapi.lib dwmapi.lib version.lib"
+cl %CFLAGS% /O1 /MT /I"%WV2%\include" %APP_SRC% obj\DriverSD-Neo-Custom.res /Fe:DriverSD-Neo-Custom.exe /Fo:obj\ /link /MANIFEST:NO /SUBSYSTEM:WINDOWS %APP_LIBS% "%WV2%\x64\WebView2LoaderStatic.lib"
+if errorlevel 1 exit /b 1
+for %%f in (DriverSD-Neo-Custom.exe) do echo DriverSD-Neo-Custom.exe : %%~zf octets
 
 :fin
 if not defined CI pause

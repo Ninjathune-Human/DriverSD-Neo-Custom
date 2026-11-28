@@ -120,10 +120,39 @@ static void test_state(void)
     cfg_free(&c);
 }
 
+/* Titre propose quand une touche sans titre recoit une action OBS ou Dossier. */
+static void test_default_titles(void)
+{
+    deck_config c;
+    int cur = 0;
+    um_result r;
+    cfg_default(&c);
+    A("{\"t\":\"page.add\"}");
+    A("{\"t\":\"page.rename\",\"page\":1,\"name\":\"Jeux\"}");
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":0,\"action\":{\"type\":\"obs\",\"op\":\"scene\",\"name\":\"Sc\xC3\xA8ne Jeu\"}}") == UM_CHANGED);
+    CHECK_STR(c.pages[0].keys[0].title, "Sc\xC3\xA8ne Jeu");
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":1,\"action\":{\"type\":\"obs\",\"op\":\"record\"}}") == UM_CHANGED);
+    CHECK_STR(c.pages[0].keys[1].title, "Enregistrer");
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":2,\"action\":{\"type\":\"obs\",\"op\":\"stream\"}}") == UM_CHANGED);
+    CHECK_STR(c.pages[0].keys[2].title, "Stream");
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":3,\"action\":{\"type\":\"obs\",\"op\":\"mute\",\"name\":\"Micro\"}}") == UM_CHANGED);
+    CHECK_STR(c.pages[0].keys[3].title, "Micro");
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":4,\"action\":{\"type\":\"folder\",\"page\":1}}") == UM_CHANGED);
+    CHECK_STR(c.pages[0].keys[4].title, "Jeux");
+    /* raccourci : pas de titre propose ; un titre existant est garde */
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":5,\"action\":{\"type\":\"hotkey\",\"vk\":[17,67]}}") == UM_CHANGED);
+    CHECK_STR(c.pages[0].keys[5].title, "");
+    A("{\"t\":\"key.title\",\"page\":0,\"key\":1,\"title\":\"Rec\"}");
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":1,\"action\":{\"type\":\"obs\",\"op\":\"stream\"}}") == UM_CHANGED);
+    CHECK_STR(c.pages[0].keys[1].title, "Rec");
+    cfg_free(&c);
+}
+
 int main(void)
 {
     test_pages_keys();
     test_effects();
     test_state();
+    test_default_titles();
     FIN("test_uimsg");
 }

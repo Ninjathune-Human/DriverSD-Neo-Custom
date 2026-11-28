@@ -1,0 +1,16 @@
+/* DriverSD-Neo-Custom.rc - ressources : icone de l'exe (1), icones de notification pour barre
+   sombre (2) et claire (3), page de reglage (101), icones des actions (201 a 207), manifeste. */
+#include <windows.h>
+
+1 ICON "DriverSD-Neo-Custom.ico"
+2 ICON "tray-dark.ico"
+3 ICON "tray-light.ico"
+101 RCDATA "ui\\index.html"
+201 RCDATA "res\\act-open.png"
+202 RCDATA "res\\act-hotkey.png"
+203 RCDATA "res\\act-scene.png"
+204 RCDATA "res\\act-record.png"
+205 RCDATA "res\\act-stream.png"
+206 RCDATA "res\\act-mute.png"
+207 RCDATA "res\\act-folder.png"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"

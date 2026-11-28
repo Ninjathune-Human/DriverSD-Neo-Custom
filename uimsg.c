@@ -134,6 +134,12 @@ static int apply(deck_config *c, int *current, const jval *v, um_result *r)
             if (cfg_parse_action(&n, json_get(v, "action"), c->page_count) != 0)
                 return err(r, "Action invalide.");
             memcpy(n.title, k->title, sizeof n.title);
+            if (!n.title[0]) {   /* titre propose : nom de la scene, de la source ou de la page */
+                const char *d = n.kind == ACT_FOLDER ? c->pages[n.folder].name
+                              : n.kind != ACT_OBS ? ""
+                              : n.obs == OBS_RECORD ? "Enregistrer" : n.obs == OBS_STREAM ? "Stream" : n.obs_name;
+                utf8_copy(n.title, sizeof n.title, d);
+            }
             n.icon = k->icon;
             *k = n;
             return r->effect = UM_CHANGED;
