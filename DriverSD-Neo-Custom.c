@@ -66,7 +66,7 @@
 #define TOUCH_PREV       8              /* touche tactile de gauche : page precedente
                                            (si l'essai montre l'inverse, mettre 9) */
 
-enum { IDM_AUTOSTART = 100, IDM_QUIT, IDM_UPDATE };
+enum { IDM_AUTOSTART = 100, IDM_QUIT, IDM_UPDATE, IDM_CHECK };
 
 #define KEY_SETTINGS     L"Software\\DriverSD-Neo Custom"
 #define KEY_RUN          L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
@@ -105,6 +105,7 @@ static char       *g_prev[MAX_PAGES][PAGE_KEYS];                              /*
 static struct { char token[32]; wchar_t staging[MAX_PATH]; char id[128]; } g_pending;
 static upd_info   *g_update;                                                  /* version plus recente publiee, ou NULL */
 static int         g_updating;
+static int         g_checking, g_check_manual;                                /* recherche en cours ; lancee depuis le menu */
 static wchar_t     g_updated[32], g_moved[MAX_PATH];                          /* arguments apres une mise a jour */
 
 static void push_state(void);
@@ -761,6 +762,14 @@ static void notify(const wchar_t *text)
     Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
+/* Une seule recherche a la fois ; celle du menu repond par une notification. */
+static void start_check(void)
+{
+    if (g_checking) return;
+    g_checking = 1;
+    upd_check_async(g_hwnd, APP_VERSION);
+}
+
 static void start_update(void)
 {
     if (!g_update || g_updating) return;   /* une seule installation a la fois */
@@ -959,6 +968,8 @@ static void menu_show(HWND hwnd)
     }
     AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, state_name());
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(menu, MF_STRING | (g_checking ? MF_GRAYED : 0), IDM_CHECK,
+                g_checking ? L"Recherche d'une mise à jour…" : L"Rechercher une mise à jour");
     AppendMenuW(menu, MF_STRING | (autostart_enabled() ? MF_CHECKED : MF_UNCHECKED), IDM_AUTOSTART,
                 L"Lancer au démarrage de Windows");
     AppendMenuW(menu, MF_STRING, IDM_QUIT, L"Quitter");
@@ -970,6 +981,7 @@ static void menu_show(HWND hwnd)
     if (cmd == IDM_AUTOSTART) autostart_set(!autostart_enabled());
     else if (cmd == IDM_QUIT) DestroyWindow(hwnd);
     else if (cmd == IDM_UPDATE) start_update();
+    else if (cmd == IDM_CHECK) { g_check_manual = 1; start_check(); }
 }
 
 /* ---- Fenetre cachee ---- */
@@ -1046,14 +1058,24 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_OBS_ERROR:
         if ((int)wp / PAGE_KEYS == g_page) alert((int)wp % PAGE_KEYS);
         return 0;
-    case WM_APP_UPDATE:
+    case WM_APP_UPDATE: {
+        int manual = g_check_manual;
+        wchar_t msg[128];
+        g_checking = g_check_manual = 0;
         if (lp) {                       /* sinon (a jour, ou pas de reseau) : rien ne change */
             free(g_update);
             g_update = (upd_info *)lp;
             tray_update();
             push_state();
         }
+        if (manual) {                   /* recherche lancee depuis le menu : reponse visible */
+            if (lp) swprintf(msg, 128, L"Version v%hs disponible : clic droit sur l'icône pour l'installer.", g_update->version);
+            else if (wp == UPD_CHECK_FAILED) swprintf(msg, 128, L"Recherche impossible : vérifie la connexion à Internet.");
+            else swprintf(msg, 128, L"DriverSD-Neo Custom est à jour (v%hs).", APP_VERSION);
+            notify(msg);
+        }
         return 0;
+    }
     case WM_APP_UPDATE_DONE:
         if (wp == 0) {
             update_ready((wchar_t *)lp);
@@ -1093,7 +1115,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         } else if (wp == TIMER_OBS) {
             obs_connect_async();
         } else if (wp == TIMER_UPDATE) {
-            upd_check_async(hwnd, APP_VERSION);
+            start_check();
             SetTimer(hwnd, TIMER_UPDATE, DELAY_UPDATE_DAY, NULL);
         } else if (wp == TIMER_ALERT) {
             KillTimer(hwnd, TIMER_ALERT);

@@ -74,6 +74,7 @@ Chaque modification est enregistrée aussitôt.
 
 Une minute après le démarrage, puis une fois par jour, l'application demande à GitHub quelle est la dernière version publiée. C'est la seule connexion à Internet qu'elle fait d'elle-même ; le téléchargement n'a lieu que quand vous cliquez.
 
+- **Rechercher une mise à jour**, dans le menu de l'icône, lance la recherche tout de suite ; une notification répond (nouvelle version, à jour, ou recherche impossible).
 - **Pastille** : si une version plus récente existe, un point rouge apparaît sur l'icône, « Mettre à jour vers v1.0.N » en tête de son menu, et un bouton **Mettre à jour** dans l'en-tête de la fenêtre.
 - **Installation**, en un clic sur l'un ou l'autre :
   - l'application télécharge le nouvel exe et vérifie son empreinte SHA-256 publiée par GitHub ;
