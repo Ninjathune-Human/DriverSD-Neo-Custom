@@ -191,6 +191,30 @@ h2 { margin: 2px 0 8px; font-size: 1.25rem; font-weight: 600; }
 .seg .btn { --btn-bg: var(--surface-2); --btn-fg: var(--text); font-weight: 600; }
 .seg .btn[aria-pressed="true"] { --btn-bg: var(--ink); --btn-fg: var(--on-ink); }
 .capture { cursor: pointer; text-align: left; font-weight: 600; }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+.bar-stage {
+  position: relative; flex: none; container-type: inline-size; aspect-ratio: 248 / 58; margin-top: 6px;
+  background: #0F0F10; border-radius: 8px; overflow: hidden; touch-action: none;
+}
+.bar-it {
+  position: absolute; border: 0; padding: 0; margin: 0; background: none; color: #EDEDEA; font: inherit;
+  white-space: nowrap; line-height: normal; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.bar-it::before { content: ""; position: absolute; inset: -6px; }
+.bar-it[data-item="date"] { color: #9A9A9E; }
+.bar-it.on { outline: 1px dashed var(--accent); outline-offset: 3px; }
+.bar-it:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.bar-it.dragging { cursor: grabbing; }
+.bar-dots { display: flex; align-items: center; }
+.bar-dots i { display: block; flex: none; border-radius: 50%; background: #55555A; }
+.bar-dots i.cur { background: #EDEDEA; }
+.guide { position: absolute; display: none; background: var(--accent); pointer-events: none; }
+.guide.v { top: 0; bottom: 0; width: 1px; }
+.guide.h { left: 0; right: 0; height: 1px; }
+.guide.show { display: block; }
+.range { display: flex; align-items: center; gap: 12px; }
+.range input { flex: 1; accent-color: var(--accent); min-height: 36px; }
+@media (pointer: coarse) { .range input { min-height: 44px; } }
 .capture.on { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
 .card { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -276,7 +300,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
 
   /* ---------- etat ---------- */
   let S = null;                       // dernier etat recu de l'exe
-  const ui = { sel: null, tab: "touches", draft: null, obsOp: null, capture: false, lists: null, listsError: "", connOpen: false };
+  const ui = { sel: null, tab: "touches", draft: null, obsOp: null, capture: false, lists: null, listsError: "", connOpen: false, barSel: null };
   let panelKey = "";
 
   /* ---------- icones ---------- */
@@ -485,11 +509,66 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       <div class="foot"><button type="button" class="btn" data-variant="destructif" data-act="clear"><span>${key ? "Vider la touche" : "Annuler"}</span></button></div>`;
   }
 
+  /* Disposition de l'Infobar : apercu 248 x 58 agrandi, positions en pixels du Neo */
+  const BAR_NAMES = { time: "Heure", date: "Date", name: "Nom de la page", dots: "Points" };
+  const ALIGNS = { left: "Gauche", center: "Centre", right: "Droite" };
+  const SNAP_X = [16, 124, 232], SNAP_Y = 29, SNAP = 4;
+  const cq = v => `calc(${v} * 100cqw / 248)`;
+  function barItems() { return S.infobar === "clock" ? ["time", "date"] : ["name", "dots"]; }
+  function barText(id) {
+    const d = new Date(), z = n => String(n).padStart(2, "0");
+    if (id === "time") return z(d.getHours()) + ":" + z(d.getMinutes());
+    if (id === "date") return d.toLocaleDateString("fr-FR", { weekday: "long" }) + " " + z(d.getDate()) + "/" + z(d.getMonth() + 1);
+    return S.pages[page()].name;
+  }
+  function barStyle(id, it) {
+    const tx = it.align === "center" ? "-50%" : it.align === "right" ? "-100%" : "0";
+    let s = `left:${cq(it.x)};top:${cq(it.y)};transform:translate(${tx},-50%);`;
+    if (id !== "dots") s += `font-family:'${it.font}';font-size:${cq(it.size)};font-weight:${id === "date" ? 400 : 600};`;
+    return s;
+  }
+  function barEl(id) {
+    const it = S.bar[id], on = ui.barSel === id ? " on" : "";
+    const label = esc(BAR_NAMES[id] + " : glisser, ou fl\u00e8ches du clavier, pour d\u00e9placer");
+    let inner;
+    if (id === "dots") {
+      const n = Math.max(1, S.pages.length), d = cq(it.size);
+      inner = Array.from({ length: n }, (_, i) => `<i class="${i === page() ? "cur" : ""}" style="width:${d};height:${d};${i ? `margin-left:${d};` : ""}"></i>`).join("");
+      return `<button type="button" class="bar-it bar-dots${on}" data-item="dots" aria-label="${label}" style="${esc(barStyle(id, it))}">${inner}</button>`;
+    }
+    return `<button type="button" class="bar-it${on}" data-item="${id}" aria-label="${label}" style="${esc(barStyle(id, it))}">${esc(barText(id))}</button>`;
+  }
   function panelInfobar() {
     const r = (mode, title, sub) => `<button type="button" class="row" role="radio" aria-checked="${S.infobar === mode}" data-bar="${mode}"><span><b>${title}</b><small>${sub}</small></span></button>`;
+    const ids = barItems();
+    if (ids.indexOf(ui.barSel) < 0) ui.barSel = ids[0];
+    const sel = ui.barSel, it = S.bar[sel], dots = sel === "dots";
+    const guides = SNAP_X.map(g => `<div class="guide v" data-g="${g}" style="left:${cq(g)}"></div>`).join("")
+      + `<div class="guide h" style="top:${cq(SNAP_Y)}"></div>`;
+    const fonts = (S.fonts || []).map(f => `<option value="${esc(f)}" style="${esc(`font-family:'${f}'`)}"${f === it.font ? " selected" : ""}>${esc(f)}</option>`).join("");
+    const aligns = Object.keys(ALIGNS).map(a => `<button type="button" class="btn" data-align="${a}" aria-pressed="${it.align === a}"><span>${ALIGNS[a]}</span></button>`).join("");
     return `<span class="lbl">Infobar \u00b7 toutes les pages</span><h2>Afficher sur l'Infobar</h2>
       <div role="radiogroup" aria-label="Affichage de l'Infobar" class="stack">${r("page", "Nom de la page", "Avec un point par page")}${r("clock", "Horloge", "Heure et date")}</div>
+      <span class="lbl" style="margin-top:14px">Disposition</span>
+      <div class="bar-stage" id="bar-stage">${guides}${ids.map(barEl).join("")}</div>
+      <p class="muted" style="margin:0">Glisser un \u00e9l\u00e9ment pour le placer ; il se cale sur les bords et le centre. Les fl\u00e8ches le d\u00e9calent d'un pixel.</p>
+      <span class="lbl" style="margin-top:8px">\u00c9l\u00e9ment \u00b7 ${BAR_NAMES[sel]}</span>
+      ${dots ? "" : `<label class="stack"><span class="lbl">Police</span><select class="field" id="bar-font">${fonts}</select></label>`}
+      <label class="stack"><span class="lbl">${dots ? "Diam\u00e8tre" : "Taille"}</span><span class="range">
+        <input type="range" id="bar-size" min="${dots ? 4 : 10}" max="${dots ? 16 : 48}" value="${it.size}" aria-label="${dots ? "Diam\u00e8tre" : "Taille"} en pixels">
+        <span class="muted" id="bar-size-v">${it.size} px</span></span></label>
+      <div class="stack"><span class="lbl">Aligner</span><div class="seg three">${aligns}</div></div>
       <p class="muted foot">Les deux touches tactiles, de chaque c\u00f4t\u00e9 de l'Infobar, passent d'une page \u00e0 l'autre.</p>`;
+  }
+
+  /* Envoie l'element modifie ; l'apercu suit tout de suite, l'etat de l'exe confirme. */
+  function postBar(id, patch) {
+    const it = Object.assign({}, S.bar[id], patch);
+    const m = { t: "bar.item", item: id, x: it.x, y: it.y, size: it.size, align: it.align };
+    if (id !== "dots") m.font = it.font;
+    S.bar[id] = it;
+    post(m);
+    renderPanel(true);
   }
 
   function panelPlugins() {
@@ -509,12 +588,15 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     if (!S) return;
     const k = ui.sel && ui.sel.type === "key" ? keyAt(ui.sel.k) : null;
     const key = JSON.stringify([ui.tab, ui.sel, ui.draft, ui.obsOp, ui.capture, ui.lists, ui.listsError, ui.connOpen, k,
-      S.infobar, S.plugins, S.obs, S.pages.map(p => p.name), S.page]);
+      S.infobar, S.plugins, S.obs, S.pages.map(p => p.name), S.page, S.bar, S.fonts, ui.barSel]);
     if (!force && key === panelKey) return;
     panelKey = key;
     const body = ui.tab === "infobar" ? panelInfobar() : ui.tab === "plugins" ? panelPlugins() : panelTouches();
+    const foc = document.activeElement && document.activeElement.closest && document.activeElement.closest(".bar-it");
     $("#panel").innerHTML = tabs() + body;
     if (ui.capture) { const c = $("#f-capture"); if (c) c.focus(); }
+    if (foc) { const f = document.querySelector(`.bar-it[data-item="${foc.dataset.item}"]`); if (f) f.focus(); }
+    if (bd.id && bd.moved) placeBar();
   }
 
   /* ---------- selection ---------- */
@@ -580,6 +662,8 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     if (tab) { ui.tab = tab.dataset.tab; ui.capture = false; return renderPanel(true); }
     const bar = t.closest("[data-bar]");
     if (bar) return post({ t: "bar.mode", mode: bar.dataset.bar });
+    const al = t.closest("[data-align]");
+    if (al) return postBar(ui.barSel, { align: al.dataset.align });
     const un = t.closest("[data-uninstall]");
     if (un) {
       const p = S.plugins.find(x => x.id === un.dataset.uninstall);
@@ -626,6 +710,16 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     }
   });
 
+  $("#panel").addEventListener("input", e => {
+    if (e.target.id !== "bar-size") return;
+    const v = +e.target.value, el = document.querySelector(`.bar-it[data-item="${ui.barSel}"]`);
+    $("#bar-size-v").textContent = v + " px";
+    if (el && ui.barSel !== "dots") el.style.fontSize = cq(v);
+  });
+  $("#panel").addEventListener("change", e => {
+    if (e.target.id === "bar-font") return postBar(ui.barSel, { font: e.target.value });
+    if (e.target.id === "bar-size") return postBar(ui.barSel, { size: +e.target.value });
+  });
   $("#panel").addEventListener("change", e => {
     const t = e.target, k = ui.sel && ui.sel.k;
     if (t.id === "f-title") post({ t: "key.title", page: page(), key: k, title: t.value.trim() });
@@ -821,6 +915,65 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   window.addEventListener("pointerup", endDrag);
   window.addEventListener("pointercancel", endDrag);
 
+  /* ---------- disposition de l'Infobar : glisser et clavier ---------- */
+  const bd = { id: null, pid: null, x0: 0, y0: 0, ix: 0, iy: 0, nx: 0, ny: 0, gx: null, gy: false, moved: false };
+  function placeBar() {
+    const el = document.querySelector(`.bar-it[data-item="${bd.id}"]`);
+    if (el) {
+      el.style.left = cq(bd.nx);
+      el.style.top = cq(bd.ny);
+      el.classList.add("dragging");
+    }
+    document.querySelectorAll("#bar-stage .guide.v").forEach(g => g.classList.toggle("show", +g.dataset.g === bd.gx));
+    const h = document.querySelector("#bar-stage .guide.h");
+    if (h) h.classList.toggle("show", bd.gy);
+  }
+  document.addEventListener("pointerdown", e => {
+    const b = e.target.closest && e.target.closest(".bar-it");
+    if (!b || e.button > 0) return;
+    const id = b.dataset.item;
+    Object.assign(bd, { id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, ix: S.bar[id].x, iy: S.bar[id].y,
+                        nx: S.bar[id].x, ny: S.bar[id].y, gx: null, gy: false, moved: false });
+    if (ui.barSel !== id) { ui.barSel = id; renderPanel(true); }
+    const f = document.querySelector(`.bar-it[data-item="${id}"]`);
+    if (f) f.focus();
+  });
+  window.addEventListener("pointermove", e => {
+    if (!bd.id || e.pointerId !== bd.pid) return;
+    const st = $("#bar-stage");
+    if (!st) return;
+    if (!bd.moved && Math.hypot(e.clientX - bd.x0, e.clientY - bd.y0) < 3) return;
+    bd.moved = true;
+    const s = st.getBoundingClientRect().width / 248;
+    let x = Math.round(bd.ix + (e.clientX - bd.x0) / s), y = Math.round(bd.iy + (e.clientY - bd.y0) / s);
+    x = Math.max(0, Math.min(248, x));
+    y = Math.max(0, Math.min(58, y));
+    const g = SNAP_X.find(v => Math.abs(x - v) <= SNAP);
+    bd.gx = g === undefined ? null : g;
+    bd.gy = Math.abs(y - SNAP_Y) <= SNAP;
+    bd.nx = bd.gx === null ? x : bd.gx;
+    bd.ny = bd.gy ? SNAP_Y : y;
+    placeBar();
+  });
+  function endBar(e) {
+    if (!bd.id || (e && e.pointerId !== bd.pid)) return;
+    const id = bd.id, moved = bd.moved;
+    bd.id = null;
+    document.querySelectorAll("#bar-stage .guide").forEach(g => g.classList.remove("show"));
+    if (moved && e.type === "pointerup") postBar(id, { x: bd.nx, y: bd.ny });
+    else renderPanel(true);
+  }
+  window.addEventListener("pointerup", endBar);
+  window.addEventListener("pointercancel", endBar);
+  document.addEventListener("keydown", e => {
+    const b = e.target.closest && e.target.closest(".bar-it");
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!b || !d || ui.capture) return;
+    e.preventDefault();
+    const it = S.bar[b.dataset.item];
+    postBar(b.dataset.item, { x: Math.max(0, Math.min(248, it.x + d[0])), y: Math.max(0, Math.min(58, it.y + d[1])) });
+  });
+
   /* ---------- pont simule (hors WebView2) ---------- */
   function demoState() {
     const k = (title, action) => ({ title, action, img: null });
@@ -833,7 +986,10 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       pages: [{ name: "Jeux", keys: jeux }, { name: "OBS", keys: empty() }, { name: "Claude", keys: empty() }],
       plugins: [{ id: "ninjathune.dictee-claude", name: "Dict\u00e9e Claude", version: "1.2.0", author: "Ninjathune",
         actions: [{ id: "dicter", name: "Dicter", description: "1er appui : dict\u00e9e. 2e appui : arr\u00eat et envoi.", icon: null }] }],
-      obs: { host: "127.0.0.1", port: 4455, hasPassword: false, connected: false } };
+      obs: { host: "127.0.0.1", port: 4455, hasPassword: false, connected: false },
+      bar: { time: { x: 16, y: 29, size: 30, align: "left", font: "Segoe UI" }, date: { x: 232, y: 29, size: 14, align: "right", font: "Segoe UI" },
+             name: { x: 16, y: 29, size: 22, align: "left", font: "Segoe UI" }, dots: { x: 232, y: 29, size: 6, align: "right" } },
+      fonts: ["Segoe UI", "Bahnschrift", "Calibri", "Corbel", "Arial", "Verdana", "Trebuchet MS", "Georgia", "Cambria", "Consolas"] };
   }
   let M = null;
   window.__mockState = () => JSON.parse(JSON.stringify(M));
@@ -853,6 +1009,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       case "key.title": P[m.page].keys[m.key].title = m.title; return send();
       case "open.target": P[m.page].keys[m.key] = { title: "", action: { type: "open", target: m.target }, img: null }; return send();
       case "bar.mode": M.infobar = m.mode; return send();
+      case "bar.item": { const it = { x: m.x, y: m.y, size: m.size, align: m.align }; if (m.font) it.font = m.font; M.bar[m.item] = it; return send(); }
       case "obs.lists": return setTimeout(() => onMessage({ t: "obs.lists", scenes: ["Jeu", "Pause", "Discussion"], inputs: ["Micro", "Son du bureau"] }), 0);
     }
   }

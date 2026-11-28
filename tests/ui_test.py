@@ -29,6 +29,14 @@ def run(browser, touch):
     def sent():
         return page.evaluate("window.__sent")
 
+    def glide(x0, y0, x1, y1, steps=10):
+        for i in range(1, steps + 1):
+            page.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
+
+    def center(sel):
+        r = page.locator(sel).bounding_box()
+        return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+
     def last():
         return sent()[-1]
 
@@ -95,6 +103,38 @@ def run(browser, touch):
     page.click("text=Horloge")
     check(last() == {"t": "bar.mode", "mode": "clock"}, f"bar.mode : {last()}")
 
+    # disposition : glisser l'heure pres du centre, l'aimant la cale a x = 124 et y = 29
+    page.wait_for_selector('.bar-it[data-item="time"]')
+    stage = page.locator(".bar-stage").bounding_box()
+    s = stage["width"] / 248
+    x0, y0 = center('.bar-it[data-item="time"]')
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    glide(x0, y0, x0 + 110 * s, y0 + 1 * s)
+    # un etat qui arrive en plein glisser (le panneau est redessine)
+    page.evaluate("window.__recv(Object.assign(window.__mockState(), {obs: {host: '127.0.0.1', port: 4455, hasPassword: false, connected: true}}))")
+    glide(x0 + 110 * s, y0 + 1 * s, x0 + 109 * s, y0 + 1 * s, 2)
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    check(last() == {"t": "bar.item", "item": "time", "x": 124, "y": 29, "size": 30, "align": "left", "font": "Segoe UI"},
+          f"glisser l'heure : {last()}")
+    # police, taille, alignement, clavier
+    page.select_option("#bar-font", "Consolas")
+    check(last().get("font") == "Consolas" and last().get("item") == "time", f"police : {last()}")
+    page.evaluate("""() => { const r = document.querySelector('#bar-size'); r.value = 36;
+        r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    check(last().get("size") == 36, f"taille : {last()}")
+    page.click('[data-align="right"]')
+    check(last().get("align") == "right", f"alignement : {last()}")
+    page.focus('.bar-it[data-item="time"]')
+    page.keyboard.press("ArrowRight")
+    check(last().get("x") == 125 and last().get("y") == 29, f"fleche droite : {last()}")
+    # mode Page : les points n'ont pas de police
+    page.click('[data-bar="page"]')
+    page.click('.bar-it[data-item="dots"]')
+    check(page.locator("#bar-font").count() == 0, "pas de police pour les points")
+    page.click('[data-bar="clock"]')
+
     # touche remplie : actions destructives visibles sans survol
     page.click(".neo-key >> nth=0")
     check(page.locator("text=Vider la touche").is_visible(), "Vider la touche visible")
@@ -110,14 +150,6 @@ def run(browser, touch):
     page.mouse.up()
     page.wait_for_timeout(400)
     check(last() == {"t": "key.swap", "from": [0, 0], "to": [0, 5]}, f"key.swap : {last()}")
-
-    def glide(x0, y0, x1, y1, steps=10):
-        for i in range(1, steps + 1):
-            page.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
-
-    def center(sel):
-        r = box(sel)
-        return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
 
     # glisser une touche sur une autre page : survoler la pastille ouvre la page, puis deposer
     x0, y0 = center(".neo-key >> nth=1")
