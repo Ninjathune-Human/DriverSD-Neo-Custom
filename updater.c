@@ -149,11 +149,12 @@ static DWORD WINAPI check_thread(LPVOID p)
 {
     job *j = (job *)p;
     upd_info *i = (upd_info *)malloc(sizeof *i);
-    if (i && upd_fetch_latest(i) == 0 && ver_cmp(i->version, j->current) > 0) {
-        if (!PostMessageW(j->hwnd, WM_APP_UPDATE, 0, (LPARAM)i)) free(i);
+    int ok = i && upd_fetch_latest(i) == 0;
+    if (ok && ver_cmp(i->version, j->current) > 0) {
+        if (!PostMessageW(j->hwnd, WM_APP_UPDATE, UPD_CHECK_DONE, (LPARAM)i)) free(i);
     } else {
         free(i);
-        PostMessageW(j->hwnd, WM_APP_UPDATE, 0, 0);
+        PostMessageW(j->hwnd, WM_APP_UPDATE, ok ? UPD_CHECK_DONE : UPD_CHECK_FAILED, 0);
     }
     free(j);
     return 0;

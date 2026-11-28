@@ -633,6 +633,41 @@ static void test_updater(void)
     }
 }
 
+/* Recherche en arriere-plan : « a jour » et « echec » se distinguent (recherche lancee a la main). */
+static int wait_update(HWND h, WPARAM *wp, LPARAM *lp)
+{
+    DWORD end = GetTickCount() + 20000;
+    MSG m;
+    while ((int)(end - GetTickCount()) > 0) {
+        while (PeekMessageW(&m, h, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_APP_UPDATE) { *wp = m.wParam; *lp = m.lParam; return 0; }
+            DispatchMessageW(&m);
+        }
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+    }
+    return -1;
+}
+
+static void test_check_async(void)
+{
+    HWND h = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
+    WPARAM wp = 99;
+    LPARAM lp = 0;
+    CHECK(h != NULL);
+    upd_check_async(h, "999.0.0");
+    CHECK(wait_update(h, &wp, &lp) == 0);
+    if (wp == UPD_CHECK_FAILED) {
+        printf("test_check_async : reseau ignore\n");
+    } else {
+        CHECK(wp == UPD_CHECK_DONE && lp == 0);        /* a jour */
+        upd_check_async(h, "0.0.1");
+        wp = 99;
+        CHECK(wait_update(h, &wp, &lp) == 0 && wp == UPD_CHECK_DONE && lp != 0);   /* plus recente */
+        free((void *)lp);
+    }
+    DestroyWindow(h);
+}
+
 /* La copie qui tourne reprend le demarrage avec Windows s'il est active (une ancienne copie y restait). */
 static void test_claim_run(void)
 {
@@ -668,6 +703,7 @@ int main(void)
     test_obs_live();
     test_updater();
     test_claim_run();
+    test_check_async();
     obs_shutdown();
     WSACleanup();
     FIN("test_win");

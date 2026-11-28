@@ -10,6 +10,8 @@
 #include "update.h"
 
 #define WM_APP_UPDATE      (WM_APP + 9)    /* lParam : upd_info* alloue si une version plus recente existe, sinon NULL */
+#define UPD_CHECK_DONE   0   /* wParam de WM_APP_UPDATE : recherche faite (lParam : upd_info* si plus recente, sinon 0) */
+#define UPD_CHECK_FAILED 1   /* wParam de WM_APP_UPDATE : recherche impossible (reseau, reponse refusee) */
 #define WM_APP_UPDATE_DONE (WM_APP + 10)   /* wParam 0 : lParam = wchar_t* alloue (nouvel exe) ;
                                               wParam 1 : lParam = message UTF-8 alloue */
 
