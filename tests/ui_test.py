@@ -111,6 +111,47 @@ def run(browser, touch):
     page.wait_for_timeout(400)
     check(last() == {"t": "key.swap", "from": [0, 0], "to": [0, 5]}, f"key.swap : {last()}")
 
+    def glide(x0, y0, x1, y1, steps=10):
+        for i in range(1, steps + 1):
+            page.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
+
+    def center(sel):
+        r = box(sel)
+        return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+
+    # glisser une touche sur une autre page : survoler la pastille ouvre la page, puis deposer
+    x0, y0 = center(".neo-key >> nth=1")
+    px, py = center('.page-ind [data-page="1"]')
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    glide(x0, y0, px, py)
+    check(page.locator(".floating").count() == 1, "la touche se souleve et suit le pointeur")
+    page.wait_for_timeout(700)
+    check(last() == {"t": "page.select", "page": 1}, f"survol de la pastille : {last()}")
+    page.evaluate("window.__recv(window.__mockState())")      # un etat qui arrive en plein glisser
+    kx, ky = center(".neo-key >> nth=3")
+    glide(px, py, kx, ky)
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    check(last() == {"t": "key.swap", "from": [0, 1], "to": [1, 3]}, f"key.swap entre pages : {last()}")
+    check(page.locator(".floating").count() == 0, "la vignette se cale puis disparait")
+    page.click('.page-ind [data-page="0"]')
+
+    # glisser l'action d'un plug-in sur une touche
+    page.click("[role=tab] >> text=Plug-ins")
+    x0, y0 = center('[data-plugin][data-action="dicter"]')
+    kx, ky = center(".neo-key >> nth=0")
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    glide(x0, y0, kx, ky)
+    check(page.locator(".floating").count() == 1, "l'action du plug-in suit le pointeur")
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    check(last() == {"t": "key.set", "page": 0, "key": 0,
+                     "action": {"type": "plugin", "plugin": "ninjathune.dictee-claude", "action": "dicter"}},
+          f"plug-in depose : {last()}")
+    page.click("[role=tab] >> text=Touches")
+
     # pages : 3 + 7 = 10, le + disparait
     for _ in range(7):
         page.click('[aria-label="Ajouter une page"]')

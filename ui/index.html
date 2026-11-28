@@ -168,6 +168,8 @@ h2 { margin: 2px 0 8px; font-size: 1.25rem; font-weight: 600; }
 .row b { display: block; font-size: .9375rem; font-weight: 600; }
 .row small { display: block; font-size: .75rem; color: var(--text-2); margin-top: 2px; }
 .row.sm { min-height: 48px; padding: 6px 12px; }
+.row[data-plugin] { touch-action: none; cursor: grab; }
+.page-ind .btn.drop { box-shadow: 0 0 0 2px var(--accent); }
 .row.sm b { font-size: .8125rem; }
 .row[aria-checked="true"] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
 @media (hover: hover) { .row:hover { background: color-mix(in oklab, var(--surface-2), var(--text) 5%); } }
@@ -407,7 +409,8 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
         </div>
       </div>
       <nav class="page-ind" aria-label="Pages">${pills}</nav>
-      <p class="hint muted">Cliquer une touche ou l'Infobar pour la r\u00e9gler. Glisser une touche sur une autre pour les \u00e9changer, ou un fichier depuis l'Explorateur sur une touche pour l'ouvrir.</p>`;
+      <p class="hint muted">Cliquer une touche ou l'Infobar pour la r\u00e9gler. Glisser une touche sur une autre pour les \u00e9changer ; en glissant, survoler un num\u00e9ro de page l'ouvre. Un fichier gliss\u00e9 depuis l'Explorateur sur une touche l'ouvrira.</p>`;
+    if (drag.src === "key" && drag.float && page() === drag.page) { const g = keyEl(drag.k); if (g) g.classList.add("ghost"); }
   }
 
   function tabs() {
@@ -499,7 +502,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     return `<span class="lbl">${sel}</span><h2>Plug-ins install\u00e9s</h2>
       ${cards || '<p class="muted">Aucun plug-in pour l\'instant.</p>'}
       <button type="button" class="dropzone" id="dropzone"><b>D\u00e9poser un plug-in ici</b><span class="muted">Fichier .zip : un nom, des ic\u00f4nes, un script</span></button>
-      <p class="muted foot">Cliquer une action du plug-in la place sur la touche choisie.</p>`;
+      <p class="muted foot">Glisser une action sur une touche du Neo, ou la cliquer pour la placer sur la touche choisie.</p>`;
   }
 
   function renderPanel(force) {
@@ -571,6 +574,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   });
 
   $("#panel").addEventListener("click", e => {
+    if (drag.moved) return;
     const t = e.target;
     const tab = t.closest("[data-tab]");
     if (tab) { ui.tab = tab.dataset.tab; ui.capture = false; return renderPanel(true); }
@@ -688,60 +692,128 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     post({ t: "open.file", page: page(), key: k }, [f]);
   });
 
-  /* ---------- glisser-deposer des touches ---------- */
-  const drag = { el: null, k: -1, x0: 0, y0: 0, dx: 0, dy: 0, float: null, target: null, moved: false, id: null };
-  $("#main").addEventListener("pointerdown", e => {
-    const kb = e.target.closest(".neo-key");
-    if (!kb || kb.classList.contains("empty") || e.button > 0) return;
-    const r = kb.getBoundingClientRect();
-    Object.assign(drag, { el: kb, k: +kb.dataset.k, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, float: null, target: null, moved: false, id: e.pointerId });
+  /* ---------- glisser-deposer : touches, et actions des plug-ins ---------- */
+  /* La vignette suit le pointeur ; survoler une pastille de page l'ouvre (SPRING_MS), puis on depose sur une touche. */
+  const SPRING_MS = 500;
+  const drag = { src: null, page: 0, k: -1, action: null, wasSel: false, x0: 0, y0: 0, dx: 0, dy: 0, lx: 0, ly: 0,
+                 float: null, target: null, pill: null, spring: 0, moved: false, id: null };
+  const keyEl = k => document.querySelector(`#main .neo-key[data-k="${k}"]`);
+  function hit(x, y) {
+    let key = null, pill = null;
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (!el.classList || el.classList.contains("floating")) continue;
+      if (!key && el.classList.contains("neo-key") && !(drag.src === "key" && page() === drag.page && +el.dataset.k === drag.k)) key = el;
+      if (!pill && el.matches(".page-ind [data-page]")) pill = el;
+    }
+    return { key, pill };
+  }
+  document.addEventListener("pointerdown", e => {
+    if (e.button > 0) return;
+    const kb = e.target.closest("#main .neo-key");
+    const pa = e.target.closest("#panel [data-plugin][data-action]");
+    if (kb && !kb.classList.contains("empty"))
+      Object.assign(drag, { src: "key", page: page(), k: +kb.dataset.k, action: null,
+        wasSel: !!(ui.sel && ui.sel.type === "key" && ui.sel.k === +kb.dataset.k) });
+    else if (pa) Object.assign(drag, { src: "plugin", k: -1, wasSel: false,
+        action: { type: "plugin", plugin: pa.dataset.plugin, action: pa.dataset.action } });
+    else return;
+    Object.assign(drag, { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, float: null, target: null, pill: null, moved: false, id: e.pointerId });
   });
+  function lift() {
+    let f;
+    const any = document.querySelector("#main .neo-key").getBoundingClientRect();
+    if (drag.src === "key") {
+      const el = keyEl(drag.k), r = el.getBoundingClientRect();
+      f = el.cloneNode(true);
+      f.classList.remove("sel");
+      drag.dx = drag.x0 - r.left;
+      drag.dy = drag.y0 - r.top;
+      el.classList.add("ghost");
+    } else {
+      const pl = (S.plugins || []).find(x => x.id === drag.action.plugin);
+      const ac = pl && pl.actions.find(x => x.id === drag.action.action);
+      f = document.createElement("div");
+      f.className = "neo-key";
+      f.innerHTML = (ac && ac.icon ? `<img src="${esc(ac.icon)}" alt="" style="width:50%;height:auto">` : svg("plugin"))
+        + `<span class="t">${esc(ac ? ac.name : "")}</span>`;
+      drag.dx = any.width / 2;
+      drag.dy = any.height / 2;
+    }
+    f.classList.add("floating");
+    f.style.width = any.width + "px";
+    f.style.height = any.height + "px";
+    document.body.appendChild(f);
+    drag.float = f;
+  }
+  function mark(e) {
+    const h = hit(e.clientX, e.clientY);
+    if (h.key !== drag.target) {
+      if (drag.target) { drag.target.classList.remove("drop"); drag.target.style.transform = ""; }
+      drag.target = h.key;
+      if (drag.target) {
+        drag.target.classList.add("drop");
+        const src = drag.src === "key" && page() === drag.page ? keyEl(drag.k) : null;
+        if (src) {   /* la touche visee s'ecarte vers la place liberee */
+          const a = src.getBoundingClientRect(), b = drag.target.getBoundingClientRect();
+          drag.target.style.transform = `translate(${(a.left - b.left) * 0.35}px, ${(a.top - b.top) * 0.35}px)`;
+        }
+      }
+    }
+    if (h.pill !== drag.pill) {
+      if (drag.pill) drag.pill.classList.remove("drop");
+      clearTimeout(drag.spring);
+      drag.pill = h.pill;
+      if (drag.pill && +drag.pill.dataset.page !== page()) {
+        const p = +drag.pill.dataset.page;
+        drag.pill.classList.add("drop");
+        drag.spring = setTimeout(() => {
+          if (!drag.src) return;
+          ui.sel = null;
+          ui.draft = null;
+          post({ t: "page.select", page: p });
+        }, SPRING_MS);
+      }
+    }
+  }
   window.addEventListener("pointermove", e => {
-    if (!drag.el || e.pointerId !== drag.id) return;
+    if (!drag.src || e.pointerId !== drag.id) return;
+    drag.lx = e.clientX;
+    drag.ly = e.clientY;
     if (!drag.float) {
       if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
       drag.moved = true;
-      const f = drag.el.cloneNode(true);
-      const r = drag.el.getBoundingClientRect();
-      f.classList.add("floating");
-      f.classList.remove("sel");
-      f.style.width = r.width + "px";
-      f.style.height = r.height + "px";
-      document.body.appendChild(f);
-      drag.float = f;
-      drag.el.classList.add("ghost");
+      lift();
     }
     drag.float.style.left = (e.clientX - drag.dx) + "px";
     drag.float.style.top = (e.clientY - drag.dy) + "px";
-    const under = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList && x.classList.contains("neo-key") && x !== drag.el && !x.classList.contains("floating"));
-    if (under !== drag.target) {
-      if (drag.target) { drag.target.classList.remove("drop"); drag.target.style.transform = ""; }
-      drag.target = under || null;
-      if (drag.target) {
-        const a = drag.el.getBoundingClientRect(), b = drag.target.getBoundingClientRect();
-        drag.target.classList.add("drop");
-        drag.target.style.transform = `translate(${(a.left - b.left) * 0.35}px, ${(a.top - b.top) * 0.35}px)`;
-      }
-    }
+    mark(e);
   });
   function endDrag(e) {
-    if (!drag.el || (e && e.pointerId !== drag.id)) return;
-    const f = drag.float, src = drag.el, tgt = drag.target, k = drag.k;
-    drag.el = null;
+    if (!drag.src || (e && e.pointerId !== drag.id)) return;
+    const src = drag.src, f = drag.float;
+    clearTimeout(drag.spring);
+    drag.src = null;
     if (!f) { drag.moved = false; return; }
-    const dest = (tgt || src).getBoundingClientRect();
+    const tgt = e && e.type === "pointerup" ? hit(drag.lx, drag.ly).key : null;   /* relu : la page a pu etre redessinee */
+    document.querySelectorAll("#main .drop").forEach(x => { x.classList.remove("drop"); x.style.transform = ""; });
+    const home = src === "key" && page() === drag.page ? keyEl(drag.k) : null;
+    const dest = tgt || home;
     f.classList.add("settle");
-    f.style.left = dest.left + "px";
-    f.style.top = dest.top + "px";
-    if (tgt) tgt.style.transform = "";
+    if (dest) {
+      const r = dest.getBoundingClientRect();
+      f.style.left = r.left + "px";
+      f.style.top = r.top + "px";
+    } else {
+      f.style.opacity = "0";
+    }
     setTimeout(() => {
       f.remove();
-      src.classList.remove("ghost");
+      document.querySelectorAll("#main .ghost").forEach(x => x.classList.remove("ghost"));
       if (tgt) {
-        tgt.classList.remove("drop");
         const to = +tgt.dataset.k;
-        if (ui.sel && ui.sel.type === "key" && ui.sel.k === k) ui.sel.k = to;
-        post({ t: "key.swap", from: [page(), k], to: [page(), to] });
+        if (src === "plugin" || drag.wasSel) ui.sel = { type: "key", k: to };
+        if (src === "plugin") post({ t: "key.set", page: page(), key: to, action: drag.action });
+        else post({ t: "key.swap", from: [drag.page, drag.k], to: [page(), to] });
       }
       setTimeout(() => { drag.moved = false; }, 0);
     }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 190);

@@ -57,9 +57,9 @@ Quitter
   - *OBS* : changer de scène, démarrer ou arrêter l'enregistrement ou le direct, couper un son. La touche s'allume avec un liseré (bleu pour la scène à l'antenne, rouge pour l'enregistrement, le direct et un son coupé), y compris quand l'action est faite dans OBS. La connexion se règle dans la section repliable « Connexion à OBS ».
   - *Dossier* : va à une autre page.
   - Titre et icône se changent pour chaque touche ; déposez une image PNG, JPG ou ICO sur l'aperçu. « Vider la touche » est toujours visible.
-  - Glissez une touche sur une autre pour les échanger.
+  - Glissez une touche sur une autre pour les échanger. Pour la ranger sur une autre page, survolez le numéro de cette page pendant le glisser : elle s'ouvre, puis déposez la touche.
 - **Infobar** : nom de la page (avec un point par page) ou horloge.
-- **Plug-ins** : déposez le `.zip` d'un plugin ; une confirmation affiche son auteur et la commande qu'il lancera. Cliquez ensuite une action du plugin pour la placer sur la touche choisie.
+- **Plug-ins** : déposez le `.zip` d'un plugin ; une confirmation affiche son auteur et la commande qu'il lancera. Glissez ensuite une action du plugin sur une touche du Neo (ou cliquez-la pour la placer sur la touche choisie).
 
 **Pages** : jusqu'à 10. L'indicateur sous le Neo dessiné change de page et en ajoute (« + »). Le nom et la suppression de la page affichée sont au-dessus du Neo. Sur le Neo, les deux touches tactiles de part et d'autre de l'Infobar passent à la page précédente ou suivante, en boucle.
 
