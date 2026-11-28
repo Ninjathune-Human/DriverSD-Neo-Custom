@@ -1,4 +1,5 @@
 /* Tests des modules Windows (lances en CI sur windows-latest). */
+#define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdlib.h>
@@ -8,6 +9,8 @@
 #include "config.h"
 #include "render.h"
 #include "b64.h"
+#include "actions.h"
+#include <shlobj.h>
 
 static wchar_t dir[MAX_PATH];
 
@@ -156,11 +159,48 @@ static void test_render(void)
     CHECK(icon_from_b64("pas du base64 !", &ic) != 0);
 }
 
+/* ---------- actions ---------- */
+
+/* Cree un raccourci .lnk vers notepad. */
+static int make_lnk(const wchar_t *path)
+{
+    IShellLinkW *sl = NULL;
+    IPersistFile *pf = NULL;
+    HRESULT hr = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (void **)&sl);
+    if (SUCCEEDED(hr)) hr = IShellLinkW_SetPath(sl, L"C:\\Windows\\notepad.exe");
+    if (SUCCEEDED(hr)) hr = IShellLinkW_QueryInterface(sl, &IID_IPersistFile, (void **)&pf);
+    if (SUCCEEDED(hr)) hr = IPersistFile_Save(pf, path, TRUE);
+    if (pf) IPersistFile_Release(pf);
+    if (sl) IShellLinkW_Release(sl);
+    return SUCCEEDED(hr) ? 0 : -1;
+}
+
+static void test_actions(void)
+{
+    char t[64];
+    char *b = NULL;
+    wchar_t lnk[MAX_PATH];
+    CHECK(act_propose(L"C:\\Windows\\notepad.exe", t, &b) == 0 && b != NULL);
+    CHECK_STR(t, "notepad");
+    free(b); b = NULL;
+    swprintf(lnk, MAX_PATH, L"%ls\\\x00C9lite.lnk", dir);
+    CHECK(make_lnk(lnk) == 0);
+    CHECK(act_propose(lnk, t, &b) == 0 && b != NULL);
+    CHECK_STR(t, "\xC3\x89lite");
+    free(b); b = NULL;
+    CHECK(act_propose(L"https://www.twitch.tv/ninja", t, &b) == 0);
+    CHECK_STR(t, "www.twitch.tv");
+    free(b);
+    CHECK(act_open("C:\\nexiste\\pas.exe") == -1);
+    CHECK(act_open("") == -1);
+}
+
 int main(void)
 {
     make_dir();
     test_utf();
     test_config();
     test_render();
+    test_actions();
     FIN("test_win");
 }
