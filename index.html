@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DriverSD-Neo Custom : le Stream Deck Neo sans le logiciel Elgato</title>
+<meta name="description" content="Petite application Windows qui pilote le Stream Deck Neo : jeux, raccourcis, OBS et plugins comme Dictée Claude. Un exécutable de moins de 500 Ko, sans installation.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='4' width='30' height='24' rx='6' fill='%231E1E1F'/%3E%3Cg fill='%23EDEDEA'%3E%3Crect x='5' y='8' width='4' height='4'/%3E%3Crect x='11' y='8' width='4' height='4'/%3E%3Crect x='17' y='8' width='4' height='4'/%3E%3Crect x='23' y='8' width='4' height='4'/%3E%3Crect x='5' y='14' width='4' height='4'/%3E%3Crect x='11' y='14' width='4' height='4'/%3E%3Crect x='17' y='14' width='4' height='4'/%3E%3Crect x='23' y='14' width='4' height='4'/%3E%3C/g%3E%3Crect x='11' y='21' width='10' height='3' fill='%233B6BE0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #F2F1EE; --panel: #FFFFFF; --ink: #1B1B1A; --muted: #5F5D58; --line: #D6D3CD; --accent: #3B6BE0;
+  --device: #1E1E1F; --key: #2B2B2D; --key-text: #EDEDEA; --bar: #0F0F10; --red: #E5484D;
+  --font: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #1B1B1A; --panel: #242423; --ink: #EDEDEA; --muted: #B4B2AC; --line: #3A3936; --accent: #7C9BF2; --device: #0E0E0F; --key: #262628; }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font);
+  font-size: 1.0625rem; line-height: 1.55;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+
+header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 0; }
+.mark { font-weight: 600; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; white-space: nowrap; }
+header nav a { color: var(--muted); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; white-space: nowrap; }
+header nav a:hover { color: var(--ink); }
+@media (max-width: 420px) { .mark, header nav a { font-size: 0.9375rem; } }
+
+.hero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: center; padding: 56px 0 72px; }
+h1 { font-size: clamp(2.75rem, 6vw, 5rem); font-weight: 600; letter-spacing: -0.035em; line-height: 0.98; margin: 0; }
+.lead { font-size: 1.3rem; line-height: 1.4; color: var(--muted); margin: 24px 0 32px; max-width: 32ch; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 999px; background: var(--ink); color: var(--paper); font-weight: 500; text-decoration: none; }
+.btn:hover { opacity: .88; }
+.actions a:not(.btn) { min-height: 44px; display: inline-flex; align-items: center; }
+.fine { margin: 16px 0 0; font-size: .9rem; color: var(--muted); }
+.drawing-wrap { max-width: 440px; justify-self: end; width: 100%; }
+
+.drawing { width: 100%; height: auto; display: block; }
+.drawing .body { fill: var(--device); }
+.drawing .key { fill: var(--key); }
+.drawing .empty { fill: none; stroke: #3A3A3D; stroke-width: 1.5; }
+.drawing .glyph { fill: none; stroke: var(--key-text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.drawing .dot { fill: var(--key-text); }
+.drawing .t { font: 600 11px var(--font); fill: var(--key-text); text-anchor: middle; }
+.drawing .lit { fill: none; stroke: var(--red); stroke-width: 4; }
+.drawing .bar { fill: var(--bar); }
+.drawing .bart { font: 600 17px var(--font); fill: var(--key-text); }
+.drawing .tp { fill: none; stroke: #4A4A4E; stroke-width: 1.5; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawing .lit { animation: appear .6s ease-out .3s both; }
+  @keyframes appear { from { opacity: .1; } to { opacity: 1; } }
+}
+
+section { padding: 64px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 12px; }
+.intro { color: var(--muted); max-width: 62ch; margin: 0 0 40px; }
+
+.points { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 40px; }
+.points li { padding: 20px 0 0; border-top: 2px solid var(--ink); }
+.points h3 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
+.points p { margin: 0; color: var(--muted); }
+
+.steps { counter-reset: step; list-style: none; margin: 0; padding: 0; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 56px minmax(0, 1fr); padding: 24px 0; border-bottom: 1px solid var(--line); }
+.steps li::before { content: counter(step); font-size: 1.75rem; font-weight: 500; line-height: 1.1; color: var(--accent); }
+.steps li:last-child { border-bottom: 0; }
+.steps h3 { font-size: 1.125rem; font-weight: 600; margin: 0 0 6px; }
+.steps p { margin: 0; color: var(--muted); max-width: 66ch; }
+code { font: 500 .92em ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink); overflow-wrap: anywhere; }
+.note { color: var(--muted); max-width: 66ch; margin: 24px 0 0; }
+
+footer { padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+footer p { margin: 0 0 8px; max-width: 70ch; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; gap: 40px; padding: 32px 0 48px; }
+  .drawing-wrap { justify-self: start; max-width: 380px; }
+  .points { grid-template-columns: 1fr; gap: 28px; }
+  section { padding: 48px 0; }
+  .steps li { grid-template-columns: 40px minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="mark" href="#">DriverSD-Neo Custom</a>
+    <nav><a href="https://github.com/Ninjathune-Human/DriverSD-Neo-Custom">Code source sur GitHub</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>DriverSD-Neo<br>Custom</h1>
+        <p class="lead">Le Stream Deck Neo sans le logiciel Elgato : vos jeux, vos raccourcis, OBS et Dictée Claude.</p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/Ninjathune-Human/DriverSD-Neo-Custom/releases/latest/download/DriverSD-Neo-Custom.exe">Télécharger pour Windows</a>
+          <a href="#installation">Voir l'installation</a>
+        </div>
+        <p class="fine">DriverSD-Neo-Custom.exe, moins de 500 Ko. Windows 10 et 11, 64 bits.</p>
+      </div>
+      <div class="drawing-wrap">
+<svg class="drawing" viewBox="0 0 480 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Le Neo et ses huit touches : quatre jeux, une scène OBS, l'enregistrement allumé en rouge, la dictée et une touche vide ; l'Infobar affiche le nom de la page, Jeux">
+<rect class="body" x="8" y="8" width="464" height="324" rx="36"/>
+<g transform="translate(44 40)">
+  <rect class="key" width="88" height="88" rx="14"/>
+  <path class="glyph" d="M38 26h-10v30h30v-10M44 26h14v14M58 26l-18 18"/><text class="t" x="44" y="76">Jeu 1</text>
+</g>
+<g transform="translate(148 40)">
+  <rect class="key" width="88" height="88" rx="14"/>
+  <path class="glyph" d="M38 26h-10v30h30v-10M44 26h14v14M58 26l-18 18"/><text class="t" x="44" y="76">Jeu 2</text>
+</g>
+<g transform="translate(252 40)">
+  <rect class="key" width="88" height="88" rx="14"/>
+  <path class="glyph" d="M38 26h-10v30h30v-10M44 26h14v14M58 26l-18 18"/><text class="t" x="44" y="76">Lanceur</text>
+</g>
+<g transform="translate(356 40)">
+  <rect class="key" width="88" height="88" rx="14"/>
+  <rect class="glyph" x="24" y="27" width="40" height="26" rx="5"/><path class="glyph" d="M34 46h20"/>
+  <circle class="dot" cx="34" cy="36" r="2"/><circle class="dot" cx="44" cy="36" r="2"/><circle class="dot" cx="54" cy="36" r="2"/>
+  <text class="t" x="44" y="76">Capture</text>
+</g>
+<g transform="translate(44 144)">
+  <rect class="key" width="88" height="88" rx="14"/>
+  <circle class="glyph" cx="44" cy="40" r="17"/><circle class="glyph" cx="44" cy="40" r="7"/><text class="t" x="44" y="76">Scène Jeu</text>
+</g>
+<g transform="translate(148 144)">
+  <rect class="key" width="88" height="88" rx="14"/>
+  <circle class="glyph" cx="44" cy="40" r="17"/><circle class="dot" cx="44" cy="40" r="8"/><text class="t" x="44" y="76">Enregistrer</text>
+  <rect class="lit" x="2" y="2" width="84" height="84" rx="12"/>
+</g>
+<g transform="translate(252 144)">
+  <rect class="key" width="88" height="88" rx="14"/>
+  <path class="glyph" d="M36 24v10M52 24v10M30 34h28v8a14 14 0 0 1-28 0zM44 56v6"/><text class="t" x="44" y="76">Dictée</text>
+</g>
+<rect class="empty" x="356.75" y="144.75" width="86.5" height="86.5" rx="14"/>
+<circle class="tp" cx="62" cy="282" r="13"/>
+<rect class="bar" x="118" y="256" width="244" height="52" rx="8"/>
+<text class="bart" x="136" y="288">Jeux</text>
+<circle class="dot" cx="326" cy="282" r="3"/><circle cx="338" cy="282" r="3" fill="#5A5A5E"/><circle cx="350" cy="282" r="3" fill="#5A5A5E"/>
+<circle class="tp" cx="418" cy="282" r="13"/>
+</svg>
+      </div>
+    </div>
+
+    <section id="principes">
+      <h2>À la place du logiciel Elgato</h2>
+      <p class="intro">Le logiciel Stream Deck embarque un runtime complet pour ses plugins. Pour lancer des jeux, piloter OBS et dicter à Claude, une petite application suffit.</p>
+      <ul class="points">
+        <li><h3>Léger</h3><p>Un exécutable de moins de 500 Ko, sans installation. Au repos, aucune boucle d'interrogation ; la fenêtre de réglage ne vit que lorsqu'elle est ouverte.</p></li>
+        <li><h3>L'essentiel</h3><p>Ouvrir une application ou un jeu, envoyer un raccourci, changer de scène dans OBS, enregistrer, couper un son, passer d'une page à l'autre, jusqu'à dix pages.</p></li>
+        <li><h3>Plugins simples</h3><p>Un plugin est un script et quelques images. Dictée Claude est fourni : un appui lance la dictée de Claude Desktop, le suivant envoie le message.</p></li>
+      </ul>
+    </section>
+
+    <section id="installation">
+      <h2>Installation</h2>
+      <p class="intro">Windows 10 ou 11, Stream Deck Neo branché en USB.</p>
+      <ol class="steps">
+        <li><div><h3>Quitter le logiciel Elgato</h3><p>Deux applications ne peuvent pas piloter le Neo en même temps. Clic droit sur l'icône Stream Deck de la zone de notification, puis Quitter. Retirez-le du démarrage dans Paramètres, Applications, Démarrage.</p></div></li>
+        <li><div><h3>Télécharger DriverSD-Neo Custom</h3><p>Récupérez <a href="https://github.com/Ninjathune-Human/DriverSD-Neo-Custom/releases/latest/download/DriverSD-Neo-Custom.exe">DriverSD-Neo-Custom.exe</a>, et si vous le voulez <a href="https://github.com/Ninjathune-Human/DriverSD-Neo-Custom/releases/latest/download/Dictee-Claude.zip">Dictee-Claude.zip</a>, ou ouvrez la <a href="https://github.com/Ninjathune-Human/DriverSD-Neo-Custom/releases/latest">page des versions</a>.</p></div></li>
+        <li><div><h3>Le ranger</h3><p>Placez l'exécutable dans un dossier définitif, par exemple <code>C:\Program Files\DriverSD-Neo Custom</code>. L'application elle-même ne demande aucun droit administrateur.</p></div></li>
+        <li><div><h3>Le lancer</h3><p>Si un écran bleu SmartScreen apparaît, l'exécutable n'étant pas signé : Informations complémentaires, puis Exécuter quand même. L'icône se place dans la zone de notification, et le Neo affiche la page 1.</p></div></li>
+        <li><div><h3>Régler les touches</h3><p>Un clic sur l'icône ouvre la fenêtre de réglage : cliquez une touche du Neo dessiné, puis choisissez Ouvrir une application, Raccourci, OBS ou Dossier. Glissez un jeu depuis l'Explorateur sur une touche pour aller plus vite.</p></div></li>
+      </ol>
+      <p class="note">Pour désinstaller : clic droit sur l'icône, décochez le lancement au démarrage, choisissez Quitter, puis supprimez le dossier de l'exécutable. La configuration se trouve dans <code>%APPDATA%\DriverSD-Neo Custom</code>.</p>
+      <p class="note">État : le protocole du Neo est celui de la bibliothèque python-elgato-streamdeck, mais DriverSD-Neo Custom n'a pas encore été vérifié sur un Neo réel.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Protocole du Neo repris de <a href="https://github.com/abcminiuser/python-elgato-streamdeck">python-elgato-streamdeck</a>, protocole d'OBS de <a href="https://github.com/obsproject/obs-websocket">obs-websocket</a>. Police Instrument Sans, licence SIL Open Font License. Licence MIT.</p>
+    <p>Elgato et Stream Deck sont des marques de leur propriétaire. DriverSD-Neo Custom est un projet indépendant, non affilié à Elgato.</p>
+  </footer>
+</div>
+</body>
+</html>
