@@ -10,6 +10,7 @@
 #include "render.h"
 #include "b64.h"
 #include "actions.h"
+#include "plugins.h"
 #include <shlobj.h>
 
 static wchar_t dir[MAX_PATH];
@@ -195,6 +196,114 @@ static void test_actions(void)
     CHECK(act_open("") == -1);
 }
 
+/* ---------- plugins ---------- */
+
+static HWND hwnd_test;
+
+static plresult *wait_done(DWORD ms)
+{
+    DWORD end = GetTickCount() + ms;
+    MSG m;
+    while ((int)(end - GetTickCount()) > 0) {
+        while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_APP_PLUGIN_DONE) return (plresult *)m.lParam;
+            DispatchMessageW(&m);
+        }
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+    }
+    return NULL;
+}
+
+static void done_free(plresult *r)
+{
+    if (!r) return;
+    plugins_free_run(r->run);
+    free(r);
+}
+
+static void zip(const wchar_t *out, const wchar_t *base, const wchar_t *what)
+{
+    wchar_t cmd[2048];
+    swprintf(cmd, 2048, L"tar.exe -a -cf \"%ls\" -C \"%ls\" %ls", out, base, what);
+    _wsystem(cmd);
+}
+
+static void test_plugins(void)
+{
+    wchar_t fix[MAX_PATH], z[MAX_PATH], stg[MAX_PATH], tmp[MAX_PATH], cmd[2048];
+    pl_manifest m;
+    char err[256];
+    plrun *r = NULL;
+    plresult *res;
+    char *s;
+
+    hwnd_test = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
+    GetFullPathNameW(L"tests\\fixtures", MAX_PATH, fix, NULL);
+
+    swprintf(z, MAX_PATH, L"%ls\\ok.zip", dir);
+    zip(z, L"tests\\fixtures\\plug-ok", L".");
+    CHECK(plugins_stage_zip(dir, z, &m, stg, err, sizeof err) == 0);
+    CHECK_STR(m.id, "test.ok");
+    CHECK(plugins_commit(dir, stg, m.id) == 0 && plugins_find("test.ok") != NULL);
+    pl_free(&m);
+    s = plugins_summary_json();
+    CHECK(s && strstr(s, "\"id\":\"test.ok\"") && strstr(s, "data:image/png;base64,"));
+    free(s);
+
+    /* zip avec un dossier racine */
+    swprintf(z, MAX_PATH, L"%ls\\racine.zip", dir);
+    zip(z, fix, L"plug-ok");
+    CHECK(plugins_stage_zip(dir, z, &m, stg, err, sizeof err) == 0);
+    pl_free(&m);
+
+    /* image manquante */
+    swprintf(tmp, MAX_PATH, L"%ls\\sans-image", dir);
+    swprintf(cmd, 2048, L"xcopy /E /I /Q \"%ls\\plug-ok\" \"%ls\" >NUL && del \"%ls\\imgs\\b.png\"", fix, tmp, tmp);
+    _wsystem(cmd);
+    swprintf(z, MAX_PATH, L"%ls\\sans-image.zip", dir);
+    zip(z, tmp, L".");
+    CHECK(plugins_stage_zip(dir, z, &m, stg, err, sizeof err) != 0 && strstr(err, "imgs/b.png") != NULL);
+
+    /* pas de manifeste */
+    swprintf(z, MAX_PATH, L"%ls\\sans-manifeste.zip", dir);
+    zip(z, L"tests\\fixtures\\plug-ok", L"imgs");
+    CHECK(plugins_stage_zip(dir, z, &m, stg, err, sizeof err) != 0 && err[0] != 0);
+
+    /* execution : run.cmd ecrit ETAT:B */
+    CHECK(plugins_run("test.ok", "act", hwnd_test, 3, 5, &r) == 0);
+    res = wait_done(20000);
+    CHECK(res && res->page == 3 && res->key == 5 && res->state == 1 && res->error == 0);
+    done_free(res);
+
+    /* delai depasse */
+    CHECK(plugins_run("test.ok", "lente", hwnd_test, 0, 0, &r) == 0);
+    res = wait_done(15000);
+    CHECK(res && res->error == 2 && res->state == 0);
+    done_free(res);
+
+    /* arret demande */
+    CHECK(plugins_run("test.ok", "lente", hwnd_test, 0, 1, &r) == 0);
+    plugins_kill(r);
+    res = wait_done(15000);
+    CHECK(res && res->error == 3 && res->key == 1);
+    done_free(res);
+
+    CHECK(plugins_run("absent", "act", hwnd_test, 0, 0, &r) != 0);
+    {
+        const char *j = "{\"id\":\"q.q\",\"name\":\"Q\",\"actions\":[{\"id\":\"a\",\"name\":\"A\","
+                        "\"states\":[{\"name\":\"S\",\"image\":\"s.png\"}],"
+                        "\"run\":[\"cmd.exe\",\"a b\",\"x\\\"y\",\"c:\\\\d e\\\\\",\"{plugin}\\\\s.ps1\",\"\"]}]}";
+        pl_manifest q;
+        char e2[128], *cl;
+        CHECK(pl_parse(&q, j, strlen(j), e2, sizeof e2) == 0);
+        cl = plugins_command_line(&q.actions[0], L"C:\\P l");
+        CHECK_STR(cl, "cmd.exe \"a b\" \"x\\\"y\" \"c:\\d e\\\\\" \"C:\\P l\\s.ps1\" \"\"");
+        free(cl);
+        pl_free(&q);
+    }
+    CHECK(plugins_uninstall(dir, "test.ok") == 0 && plugins_find("test.ok") == NULL);
+}
+
 int main(void)
 {
     make_dir();
@@ -202,5 +311,6 @@ int main(void)
     test_config();
     test_render();
     test_actions();
+    test_plugins();
     FIN("test_win");
 }

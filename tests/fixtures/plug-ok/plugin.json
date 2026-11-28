@@ -1,0 +1,23 @@
+{
+  "id": "test.ok",
+  "name": "Test",
+  "version": "1.0.0",
+  "author": "Tests",
+  "actions": [
+    {
+      "id": "act",
+      "name": "Action",
+      "icon": "imgs/a.png",
+      "states": [ { "name": "A", "image": "imgs/a.png" }, { "name": "B", "image": "imgs/b.png" } ],
+      "run": ["cmd.exe", "/c", "{plugin}\\run.cmd"],
+      "timeout": 20
+    },
+    {
+      "id": "lente",
+      "name": "Lente",
+      "states": [ { "name": "A", "image": "imgs/a.png" }, { "name": "B", "image": "imgs/b.png" } ],
+      "run": ["ping.exe", "-n", "30", "127.0.0.1"],
+      "timeout": 1
+    }
+  ]
+}
