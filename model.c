@@ -93,6 +93,7 @@ void cfg_default(deck_config *c)
     page_name(&c->pages[0], 0);
     c->bar = BAR_PAGE;
     cfg_bar_default(c->items);
+    c->touch_light = 1;
     strcpy(c->obs_host, "127.0.0.1");
     c->obs_port = 4455;
 }
@@ -202,6 +203,7 @@ int cfg_from_json(deck_config *c, const char *text, size_t len)
     if (strcmp(json_str(json_get(root, "infobar"), ""), "clock") == 0) c->bar = BAR_CLOCK;
     for (k = 0; k < BAR_ITEMS; k++)
         read_bar_item(&c->items[k], k, json_get(json_get(root, "bar"), BAR_ITEM_IDS[k]));
+    c->touch_light = json_bool(json_get(root, "touchLight"), 1);
     obs = json_get(root, "obs");
     if (json_type(obs) == J_OBJ) {
         const char *host = json_str(json_get(obs, "host"), "");
@@ -286,6 +288,7 @@ char *cfg_to_json(const deck_config *c, int with_secret)
     jb_key(&b, "infobar"); jb_str(&b, c->bar == BAR_CLOCK ? "clock" : "page");
     jb_key(&b, "bar");
     cfg_write_bar(&b, c->items);
+    jb_key(&b, "touchLight"); jb_bool(&b, c->touch_light);
     jb_key(&b, "obs");
     jb_obj_begin(&b);
     jb_key(&b, "host"); jb_str(&b, c->obs_host);

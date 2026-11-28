@@ -82,4 +82,20 @@ static inline int neo_build_reset(unsigned char *buf, size_t len)
     return 0;
 }
 
+static inline unsigned char neo_byte(int v) { return (unsigned char)(v < 0 ? 0 : v > 255 ? 255 : v); }
+
+/* Eclairage d'un bouton tactile : 03 06 touche r g b ; touche 8 (gauche, touch 0) ou 9 (droite, touch 1). */
+static inline int neo_build_touch_color(unsigned char *buf, size_t len, int touch, int r, int g, int b)
+{
+    if (len < NEO_FEATURE_LEN || touch < 0 || touch >= NEO_TOUCH) return -1;
+    memset(buf, 0, NEO_FEATURE_LEN);
+    buf[0] = 0x03;
+    buf[1] = 0x06;
+    buf[2] = (unsigned char)(NEO_KEYS + touch);
+    buf[3] = neo_byte(r);
+    buf[4] = neo_byte(g);
+    buf[5] = neo_byte(b);
+    return 0;
+}
+
 #endif

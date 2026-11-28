@@ -220,6 +220,27 @@ static void test_update_msg(void)
     cfg_free(&c);
 }
 
+/* Eclairage des boutons de page : message et etat. */
+static void test_touch_light_msg(void)
+{
+    deck_config c;
+    int cur = 0;
+    um_result r;
+    char *s;
+    jval *v;
+    cfg_default(&c);
+    CHECK(A("{\"t\":\"touch.light\",\"on\":false}") == UM_CHANGED && c.touch_light == 0);
+    CHECK(A("{\"t\":\"touch.light\"}") == UM_ERROR && c.touch_light == 0);
+    CHECK(A("{\"t\":\"touch.light\",\"on\":1}") == UM_ERROR && c.touch_light == 0);
+    s = um_state_json(&c, 0, NULL);
+    v = s ? json_parse(s, strlen(s)) : NULL;
+    CHECK(v && json_type(json_get(v, "touchLight")) == J_BOOL && json_bool(json_get(v, "touchLight"), 1) == 0);
+    json_free(v);
+    free(s);
+    CHECK(A("{\"t\":\"touch.light\",\"on\":true}") == UM_CHANGED && c.touch_light == 1);
+    cfg_free(&c);
+}
+
 int main(void)
 {
     test_pages_keys();
@@ -228,5 +249,6 @@ int main(void)
     test_default_titles();
     test_bar_item();
     test_update_msg();
+    test_touch_light_msg();
     FIN("test_uimsg");
 }

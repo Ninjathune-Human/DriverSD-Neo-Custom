@@ -81,6 +81,12 @@ static int apply(deck_config *c, int *current, const jval *v, um_result *r)
         else return err(r, "Affichage de l'Infobar inconnu.");
         return r->effect = UM_CHANGED;
     }
+    if (strcmp(t, "touch.light") == 0) {   /* eclairage des deux boutons de page */
+        const jval *on = json_get(v, "on");
+        if (json_type(on) != J_BOOL) return err(r, "R\xC3\xA9glage d'\xC3\xA9" "clairage invalide.");
+        c->touch_light = json_bool(on, 1);
+        return r->effect = UM_CHANGED;
+    }
     if (strcmp(t, "bar.item") == 0) {   /* disposition d'un element de l'Infobar */
         int i = bar_item_index(json_str(json_get(v, "item"), NULL)), x, y, size;
         int a = bar_align_index(json_str(json_get(v, "align"), NULL));
@@ -213,6 +219,7 @@ char *um_state_json(const deck_config *c, int current, const um_extra *x)
     jb_key(&b, "update"); jb_str(&b, x ? x->update : NULL);
     jb_key(&b, "updating"); jb_bool(&b, x && x->updating);
     jb_key(&b, "infobar"); jb_str(&b, c->bar == BAR_CLOCK ? "clock" : "page");
+    jb_key(&b, "touchLight"); jb_bool(&b, c->touch_light);
     jb_key(&b, "bar");
     cfg_write_bar(&b, c->items);
     jb_key(&b, "fonts");

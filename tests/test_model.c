@@ -213,6 +213,27 @@ static void test_bar(void)
     cfg_free(&c);
 }
 
+/* Eclairage des boutons de page : allume par defaut, enregistre. */
+static void test_touch_light(void)
+{
+    deck_config c, d;
+    char *s;
+    cfg_default(&c);
+    CHECK(c.touch_light == 1);
+    c.touch_light = 0;
+    s = cfg_to_json(&c, 1);
+    CHECK(s && from(&d, s) == 0 && d.touch_light == 0);
+    free(s);
+    cfg_free(&c);
+    cfg_free(&d);
+    CHECK(from(&c, "{\"pages\":[{}]}") == 0 && c.touch_light == 1);   /* configuration d'avant ce reglage */
+    cfg_free(&c);
+    CHECK(from(&c, "{\"touchLight\":\"oui\",\"pages\":[{}]}") == 0 && c.touch_light == 1);
+    cfg_free(&c);
+    CHECK(from(&c, "{\"touchLight\":false,\"pages\":[{}]}") == 0 && c.touch_light == 0);
+    cfg_free(&c);
+}
+
 int main(void)
 {
     test_default();
@@ -221,5 +242,6 @@ int main(void)
     test_tolerance();
     test_pages();
     test_bar();
+    test_touch_light();
     FIN("test_model");
 }

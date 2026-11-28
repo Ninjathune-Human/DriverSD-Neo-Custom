@@ -52,6 +52,7 @@ typedef struct {
     deck_page pages[MAX_PAGES];
     bar_mode bar;
     bar_item items[BAR_ITEMS];
+    int touch_light;          /* boutons de page eclaires (1) ou eteints (0) */
     char obs_host[256];
     int obs_port;
     char *obs_secret;         /* mot de passe chiffre (DPAPI) en base64, ou NULL */

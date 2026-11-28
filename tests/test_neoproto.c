@@ -66,6 +66,15 @@ static void test_features(void)
     CHECK(neo_build_brightness(f, 31, 50) == -1);
     memset(f, 0xAA, sizeof f);
     CHECK(neo_build_reset(f, 32) == 0 && f[0] == 0x03 && f[1] == 0x02 && f[2] == 0 && f[31] == 0);
+    /* eclairage des boutons tactiles : 03 06 touche r g b, touches 8 et 9 */
+    memset(f, 0xAA, sizeof f);
+    CHECK(neo_build_touch_color(f, 32, 0, 255, 255, 255) == 0);
+    CHECK(f[0] == 0x03 && f[1] == 0x06 && f[2] == 8 && f[3] == 0xFF && f[4] == 0xFF && f[5] == 0xFF && f[6] == 0 && f[31] == 0);
+    CHECK(neo_build_touch_color(f, 32, 1, 0, 0, 0) == 0 && f[2] == 9 && f[3] == 0 && f[5] == 0);
+    CHECK(neo_build_touch_color(f, 32, 1, 300, -4, 7) == 0 && f[3] == 255 && f[4] == 0 && f[5] == 7);
+    CHECK(neo_build_touch_color(f, 32, 2, 255, 255, 255) == -1);
+    CHECK(neo_build_touch_color(f, 32, -1, 255, 255, 255) == -1);
+    CHECK(neo_build_touch_color(f, 31, 0, 255, 255, 255) == -1);
 }
 
 int main(void)
