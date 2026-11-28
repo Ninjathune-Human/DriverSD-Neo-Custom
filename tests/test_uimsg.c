@@ -1,0 +1,129 @@
+/* Tests des messages de la fenetre de reglage (uimsg.h). */
+#include <stdlib.h>
+#include "check.h"
+#include "uimsg.h"
+#include "json.h"
+
+#define A(m) um_apply(&c, &cur, (m), strlen(m), &r)
+
+static const char *img_fn(int page, int key, void *ctx)
+{
+    (void)ctx;
+    return page == 0 && key == 7 ? "QUJD" : NULL;
+}
+
+static void test_pages_keys(void)
+{
+    deck_config c;
+    int cur = 0;
+    um_result r;
+    cfg_default(&c);
+    CHECK(A("{\"t\":\"page.add\"}") == UM_CHANGED && c.page_count == 2);
+    CHECK(A("{\"t\":\"page.select\",\"page\":1}") == UM_SELECT && cur == 1);
+    CHECK(A("{\"t\":\"page.select\",\"page\":5}") == UM_ERROR && cur == 1);
+    CHECK(A("{\"t\":\"page.rename\",\"page\":1,\"name\":\"Cr\xC3\xA9" "a\"}") == UM_CHANGED);
+    CHECK_STR(c.pages[1].name, "Cr\xC3\xA9" "a");
+    CHECK(A("{\"t\":\"page.rename\",\"page\":1,\"name\":\"\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"key.set\",\"page\":1,\"key\":2,\"action\":{\"type\":\"hotkey\",\"vk\":[17,16,83]}}") == UM_CHANGED);
+    CHECK(c.pages[1].keys[2].kind == ACT_HOTKEY && c.pages[1].keys[2].vk_count == 3);
+    CHECK(A("{\"t\":\"key.title\",\"page\":1,\"key\":2,\"title\":\"Capture\"}") == UM_CHANGED);
+    /* changer d'action garde le titre */
+    CHECK(A("{\"t\":\"key.set\",\"page\":1,\"key\":2,\"action\":{\"type\":\"obs\",\"op\":\"record\"}}") == UM_CHANGED);
+    CHECK(c.pages[1].keys[2].kind == ACT_OBS && strcmp(c.pages[1].keys[2].title, "Capture") == 0);
+    CHECK(A("{\"t\":\"key.set\",\"page\":1,\"key\":2,\"action\":{\"type\":\"teleport\"}}") == UM_ERROR);
+    CHECK(c.pages[1].keys[2].kind == ACT_OBS);
+    CHECK(A("{\"t\":\"key.set\",\"page\":9,\"key\":0,\"action\":{\"type\":\"open\",\"target\":\"x\"}}") == UM_ERROR);
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":8,\"action\":{\"type\":\"open\",\"target\":\"x\"}}") == UM_ERROR);
+    CHECK(A("{\"t\":\"key.title\",\"page\":1,\"key\":3,\"title\":\"Vide\"}") == UM_ERROR);   /* touche vide */
+    CHECK(A("{\"t\":\"key.swap\",\"from\":[1,2],\"to\":[0,7]}") == UM_CHANGED && c.pages[0].keys[7].kind == ACT_OBS);
+    CHECK(A("{\"t\":\"key.swap\",\"from\":[1,2],\"to\":[0]}") == UM_ERROR);
+    CHECK(A("{\"t\":\"key.clear\",\"page\":0,\"key\":7}") == UM_CHANGED && c.pages[0].keys[7].kind == ACT_NONE);
+    CHECK(A("{\"t\":\"bar.mode\",\"mode\":\"clock\"}") == UM_CHANGED && c.bar == BAR_CLOCK);
+    CHECK(A("{\"t\":\"bar.mode\",\"mode\":\"meteo\"}") == UM_ERROR && c.bar == BAR_CLOCK);
+    /* supprimer la page affichee */
+    CHECK(A("{\"t\":\"page.delete\",\"page\":1}") == UM_CHANGED && cur == 0 && c.page_count == 1);
+    CHECK(A("{\"t\":\"page.delete\",\"page\":0}") == UM_ERROR && r.text[0] != 0);
+    /* supprimer une page avant celle affichee : on garde la meme page a l'ecran */
+    A("{\"t\":\"page.add\"}"); A("{\"t\":\"page.add\"}");
+    A("{\"t\":\"page.select\",\"page\":2}");
+    CHECK(A("{\"t\":\"page.delete\",\"page\":0}") == UM_CHANGED && cur == 1);
+    while (c.page_count < 10) A("{\"t\":\"page.add\"}");
+    CHECK(A("{\"t\":\"page.add\"}") == UM_ERROR);
+    CHECK(A("n'importe quoi") == UM_ERROR);
+    CHECK(A("{\"t\":\"inconnu\"}") == UM_ERROR);
+    cfg_free(&c);
+}
+
+static void test_effects(void)
+{
+    deck_config c;
+    int cur = 0;
+    um_result r;
+    cfg_default(&c);
+    CHECK(A("{\"t\":\"hello\"}") == UM_HELLO);
+    CHECK(A("{\"t\":\"open.browse\",\"page\":0,\"key\":3}") == UM_BROWSE_OPEN && r.page == 0 && r.key == 3);
+    CHECK(A("{\"t\":\"icon.browse\",\"page\":0,\"key\":4}") == UM_BROWSE_ICON && r.key == 4);
+    CHECK(A("{\"t\":\"open.file\",\"page\":0,\"key\":5}") == UM_FILE_OPEN && r.key == 5);
+    CHECK(A("{\"t\":\"icon.file\",\"page\":0,\"key\":6}") == UM_FILE_ICON && r.key == 6);
+    CHECK(A("{\"t\":\"open.browse\",\"page\":3,\"key\":3}") == UM_ERROR);
+    CHECK(A("{\"t\":\"obs.conn\",\"host\":\"h\",\"port\":4455,\"password\":\"p\"}") == UM_OBS_CONN);
+    CHECK(strcmp(r.text, "h") == 0 && r.num == 4455 && strcmp(r.text2, "p") == 0 && r.has_text2 == 1);
+    CHECK(A("{\"t\":\"obs.conn\",\"host\":\"h\",\"port\":4455}") == UM_OBS_CONN && r.has_text2 == 0);
+    CHECK(A("{\"t\":\"obs.conn\",\"host\":\"h\",\"port\":70000}") == UM_ERROR);
+    CHECK(A("{\"t\":\"obs.lists\"}") == UM_OBS_LISTS);
+    CHECK(A("{\"t\":\"plugin.zip\"}") == UM_PLUGIN_ZIP);
+    CHECK(A("{\"t\":\"plugin.confirm\",\"token\":\"tk1\",\"ok\":true}") == UM_PLUGIN_CONFIRM && strcmp(r.text, "tk1") == 0 && r.num == 1);
+    CHECK(A("{\"t\":\"plugin.confirm\",\"token\":\"tk1\",\"ok\":false}") == UM_PLUGIN_CONFIRM && r.num == 0);
+    CHECK(A("{\"t\":\"plugin.uninstall\",\"id\":\"ninjathune.dictee-claude\"}") == UM_PLUGIN_UNINSTALL);
+    CHECK_STR(r.text, "ninjathune.dictee-claude");
+    CHECK(A("{\"t\":\"config.export\"}") == UM_EXPORT);
+    CHECK(A("{\"t\":\"config.import\"}") == UM_IMPORT);
+    cfg_free(&c);
+}
+
+static void test_state(void)
+{
+    deck_config c;
+    um_extra x;
+    char *s;
+    jval *v;
+    const jval *keys;
+    cfg_default(&c);
+    c.bar = BAR_CLOCK;
+    c.pages[0].keys[7].kind = ACT_OPEN;
+    strcpy(c.pages[0].keys[7].target, "C:\\x.exe");
+    strcpy(c.pages[0].keys[7].title, "\xC3\x89lite");
+    c.obs_secret = (char *)malloc(5);
+    strcpy(c.obs_secret, "QUJD");
+    memset(&x, 0, sizeof x);
+    x.connected = 1;
+    x.plugins_json = "[{\"id\":\"p\"}]";
+    x.img = img_fn;
+    x.bar_img = "QkFS";
+    s = um_state_json(&c, 0, &x);
+    CHECK(s != NULL);
+    CHECK(strstr(s, "\"t\":\"state\"") && strstr(s, "\"infobar\":\"clock\""));
+    CHECK(strstr(s, "data:image/jpeg;base64,QUJD") && strstr(s, "data:image/jpeg;base64,QkFS"));
+    CHECK(strstr(s, "QUJD\"") && strstr(s, "\"secret\"") == NULL);
+    v = json_parse(s, strlen(s));
+    CHECK(v != NULL);
+    CHECK(json_bool(json_get(v, "connected"), 0) == 1);
+    CHECK(json_bool(json_get(json_get(v, "obs"), "hasPassword"), 0) == 1);
+    CHECK(json_num(json_get(json_get(v, "obs"), "port"), 0) == 4455);
+    CHECK_STR(json_str(json_get(json_at(json_get(v, "plugins"), 0), "id"), ""), "p");
+    keys = json_get(json_at(json_get(v, "pages"), 0), "keys");
+    CHECK(json_len(keys) == 8 && json_type(json_at(keys, 0)) == J_NULL);
+    CHECK_STR(json_str(json_get(json_at(keys, 7), "title"), ""), "\xC3\x89lite");
+    CHECK_STR(json_str(json_get(json_get(json_at(keys, 7), "action"), "type"), ""), "open");
+    json_free(v);
+    free(s);
+    cfg_free(&c);
+}
+
+int main(void)
+{
+    test_pages_keys();
+    test_effects();
+    test_state();
+    FIN("test_uimsg");
+}

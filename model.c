@@ -65,7 +65,7 @@ void cfg_free(deck_config *c)
 
 static const char *OBS_OPS[] = { "scene", "record", "stream", "mute" };
 
-static int read_action(deck_key *k, const jval *a, int page_count)
+int cfg_parse_action(deck_key *k, const jval *a, int page_count)
 {
     const char *type = json_str(json_get(a, "type"), "");
     if (strcmp(type, "open") == 0) {
@@ -122,7 +122,7 @@ static void read_key(deck_key *k, const jval *j, int page_count)
 {
     const char *icon;
     if (json_type(j) != J_OBJ) return;
-    if (read_action(k, json_get(j, "action"), page_count) != 0) {
+    if (cfg_parse_action(k, json_get(j, "action"), page_count) != 0) {
         cfg_clear_key(k);
         return;
     }
@@ -170,14 +170,9 @@ int cfg_from_json(deck_config *c, const char *text, size_t len)
 
 /* ---------- ecriture ---------- */
 
-static void write_key(jbuf *b, const deck_key *k)
+void cfg_write_action(jbuf *b, const deck_key *k)
 {
     int i;
-    if (k->kind == ACT_NONE) { jb_null(b); return; }
-    jb_obj_begin(b);
-    jb_key(b, "title"); jb_str(b, k->title);
-    if (k->icon) { jb_key(b, "icon"); jb_str(b, k->icon); }
-    jb_key(b, "action");
     jb_obj_begin(b);
     jb_key(b, "type");
     switch (k->kind) {
@@ -204,6 +199,16 @@ static void write_key(jbuf *b, const deck_key *k)
         jb_str(b, "none");
     }
     jb_obj_end(b);
+}
+
+static void write_key(jbuf *b, const deck_key *k)
+{
+    if (k->kind == ACT_NONE) { jb_null(b); return; }
+    jb_obj_begin(b);
+    jb_key(b, "title"); jb_str(b, k->title);
+    if (k->icon) { jb_key(b, "icon"); jb_str(b, k->icon); }
+    jb_key(b, "action");
+    cfg_write_action(b, k);
     jb_obj_end(b);
 }
 

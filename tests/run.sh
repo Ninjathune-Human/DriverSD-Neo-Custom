@@ -15,4 +15,5 @@ test_json json.c
 test_model model.c json.c
 test_pluginmf pluginmf.c json.c model.c
 test_obsproto obsproto.c json.c model.c
+test_uimsg uimsg.c json.c model.c
 EOF

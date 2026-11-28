@@ -3,6 +3,7 @@
 #define SDNEO_MODEL_H
 
 #include <stddef.h>
+#include "json.h"
 
 #define MAX_PAGES 10
 #define PAGE_KEYS 8
@@ -54,6 +55,11 @@ int cfg_page_has_keys(const deck_config *c, int p);
 void cfg_swap_keys(deck_config *c, int pa, int ka, int pb, int kb);
 int cfg_step_page(const deck_config *c, int from, int dir);
 int cfg_clear_plugin(deck_config *c, const char *plugin_id);
+
+/* Lit l'objet "action" de config.json dans k (champs d'action seulement). 0 ou -1. */
+int cfg_parse_action(deck_key *k, const jval *a, int page_count);
+/* Ecrit l'objet "action" de k. */
+void cfg_write_action(jbuf *b, const deck_key *k);
 
 /* Copie UTF-8 tronquee sans couper de caractere (utilitaire partage). */
 void utf8_copy(char *dst, size_t size, const char *src);
