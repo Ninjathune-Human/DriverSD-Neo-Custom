@@ -31,7 +31,7 @@ Neo ──USB (HID)──> DriverSD-Neo Custom ──> Ouvrir, Raccourci, Dossie
 
 1. **Quitter le logiciel Elgato.** Deux applications ne peuvent pas piloter le Neo en même temps. Clic droit sur l'icône Stream Deck de la zone de notification, puis Quitter. Retirez-le aussi du démarrage : **Paramètres > Applications > Démarrage**, désactivez Stream Deck (ou désinstallez-le).
 2. Téléchargez `DriverSD-Neo-Custom.exe` depuis la page [Releases](../../releases/latest).
-3. Placez-le dans un dossier définitif, par exemple `C:\Program Files\DriverSD-Neo Custom\`. Créer un dossier dans `C:\Program Files\` demande une confirmation de Windows, une seule fois : l'application elle-même ne demande aucun droit administrateur.
+3. Placez-le dans votre dossier utilisateur : tapez `%LOCALAPPDATA%\Programs` dans la barre d'adresse de l'Explorateur, créez-y le dossier `DriverSD-Neo Custom` et mettez-y l'exe. Les mises à jour peuvent alors remplacer l'exe sans rien demander à Windows. Aucun droit administrateur n'est nécessaire.
 4. Lancez-le. Windows peut afficher un écran SmartScreen bleu, car l'exécutable n'est pas signé : cliquez sur **Informations complémentaires > Exécuter quand même**.
 
 Au premier lancement, le Neo affiche une page vide, « Page 1 », et le lancement au démarrage de Windows est **activé** (décochable dans le menu). L'application s'installe dans la zone de notification ; si l'icône n'est pas visible, elle se trouve sous la flèche « Afficher les icônes cachées ».
@@ -69,6 +69,22 @@ Quitter
 **Configuration** (menu en haut à droite) : exporter toute la configuration dans un fichier `.json`, ou en importer une. Le mot de passe d'OBS n'est pas exporté.
 
 Chaque modification est enregistrée aussitôt.
+
+## Mises à jour
+
+Une minute après le démarrage, puis une fois par jour, l'application demande à GitHub quelle est la dernière version publiée. C'est sa seule connexion à Internet.
+
+- **Pastille** : si une version plus récente existe, un point rouge apparaît sur l'icône, « Mettre à jour vers v1.0.N » en tête de son menu, et un bouton **Mettre à jour** dans l'en-tête de la fenêtre.
+- **Installation**, en un clic sur l'un ou l'autre :
+  - l'application télécharge le nouvel exe et vérifie son empreinte SHA-256 publiée par GitHub ;
+  - elle met le nouvel exe à la place de l'ancien, puis redémarre ;
+  - le Neo revient sur sa page, et une notification confirme la version installée.
+- **Réglages** : pages, touches, plugins, Infobar et connexion OBS sont conservés. Ils sont dans `%APPDATA%\DriverSD-Neo Custom`, hors de l'exe.
+- **Dossier protégé** : si l'exe est dans un dossier qui n'accepte pas l'écriture, comme `C:\Program Files`, la mise à jour s'installe dans `%LOCALAPPDATA%\Programs\DriverSD-Neo Custom`. Le lancement au démarrage y pointe désormais, et une notification indique que l'ancien dossier peut être supprimé.
+- **En cas d'échec** (réseau, fichier différent de celui publié, écriture refusée), rien n'est remplacé et un message dit pourquoi.
+- **Numéro de version** : il est affiché en bas du menu Configuration de la fenêtre.
+
+Le plugin Dictée Claude n'est pas mis à jour par ce mécanisme : déposez son nouveau zip dans l'onglet Plug-ins.
 
 ## Dictée Claude
 
@@ -131,6 +147,7 @@ Un plugin est un dossier, distribué en `.zip`, qui contient un `plugin.json`, d
 | Données de la fenêtre de réglage | `%LOCALAPPDATA%\DriverSD-Neo Custom\WebView2\` |
 | Premier lancement | `HKCU\Software\DriverSD-Neo Custom`, valeur `FirstRun` |
 | Démarrage automatique | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valeur `DriverSD-Neo Custom` |
+| Ancien exe après une mise à jour | `DriverSD-Neo-Custom.exe.old`, à côté de l'exe ; supprimé au démarrage suivant |
 
 Un `config.json` illisible au démarrage est renommé `config.bad.json`, et l'application repart de `config.prev.json`.
 
