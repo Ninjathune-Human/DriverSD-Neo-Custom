@@ -153,11 +153,50 @@ static void test_default_titles(void)
     cfg_free(&c);
 }
 
+/* Message bar.item et etat de l'Infobar. */
+static void test_bar_item(void)
+{
+    deck_config c;
+    int cur = 0;
+    um_result r;
+    char *s;
+    jval *v;
+    cfg_default(&c);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"time\",\"x\":20,\"y\":30,\"size\":34,\"align\":\"center\",\"font\":\"Bahnschrift\"}") == UM_CHANGED);
+    CHECK(c.items[BAR_TIME].x == 20 && c.items[BAR_TIME].y == 30 && c.items[BAR_TIME].size == 34);
+    CHECK(c.items[BAR_TIME].align == ALIGN_CENTER && strcmp(c.items[BAR_TIME].font, "Bahnschrift") == 0);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"dots\",\"x\":240,\"y\":50,\"size\":16,\"align\":\"right\"}") == UM_CHANGED);
+    CHECK(c.items[BAR_DOTS].size == 16 && c.items[BAR_DOTS].x == 240);
+    /* refus : rien ne change */
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"time\",\"x\":20,\"y\":30,\"size\":34,\"align\":\"left\",\"font\":\"Comic Sans MS\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"time\",\"x\":249,\"y\":30,\"size\":34,\"align\":\"left\",\"font\":\"Arial\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"time\",\"x\":20,\"y\":59,\"size\":34,\"align\":\"left\",\"font\":\"Arial\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"time\",\"x\":20,\"y\":30,\"size\":9,\"align\":\"left\",\"font\":\"Arial\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"dots\",\"x\":20,\"y\":30,\"size\":17,\"align\":\"left\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"logo\",\"x\":20,\"y\":30,\"size\":20,\"align\":\"left\",\"font\":\"Arial\"}") == UM_ERROR);
+    CHECK(A("{\"t\":\"bar.item\",\"item\":\"time\",\"x\":20,\"y\":30,\"size\":20,\"align\":\"bas\",\"font\":\"Arial\"}") == UM_ERROR);
+    CHECK(c.items[BAR_TIME].x == 20 && c.items[BAR_TIME].size == 34 && strcmp(c.items[BAR_TIME].font, "Bahnschrift") == 0);
+    /* etat */
+    s = um_state_json(&c, 0, NULL);
+    v = s ? json_parse(s, strlen(s)) : NULL;
+    CHECK(v != NULL);
+    CHECK(json_num(json_get(json_get(json_get(v, "bar"), "time"), "size"), 0) == 34);
+    CHECK_STR(json_str(json_get(json_get(json_get(v, "bar"), "time"), "align"), ""), "center");
+    CHECK_STR(json_str(json_get(json_get(json_get(v, "bar"), "time"), "font"), ""), "Bahnschrift");
+    CHECK(json_num(json_get(json_get(json_get(v, "bar"), "dots"), "x"), 0) == 240);
+    CHECK(json_len(json_get(v, "fonts")) == 10);
+    CHECK_STR(json_str(json_at(json_get(v, "fonts"), 0), ""), "Segoe UI");
+    json_free(v);
+    free(s);
+    cfg_free(&c);
+}
+
 int main(void)
 {
     test_pages_keys();
     test_effects();
     test_state();
     test_default_titles();
+    test_bar_item();
     FIN("test_uimsg");
 }

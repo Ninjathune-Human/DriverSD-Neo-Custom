@@ -171,6 +171,48 @@ static void test_pages(void)
     cfg_free(&c);
 }
 
+/* Disposition de l'Infobar : defauts, aller-retour JSON, tolerance champ par champ. */
+static int item_is(const bar_item *it, int x, int y, int size, bar_align a, const char *font)
+{
+    return it->x == x && it->y == y && it->size == size && it->align == a && strcmp(it->font, font) == 0;
+}
+
+static void test_bar(void)
+{
+    deck_config c, d;
+    char *s;
+    cfg_default(&c);
+    CHECK(item_is(&c.items[BAR_TIME], 16, 29, 30, ALIGN_LEFT, "Segoe UI"));
+    CHECK(item_is(&c.items[BAR_DATE], 232, 29, 14, ALIGN_RIGHT, "Segoe UI"));
+    CHECK(item_is(&c.items[BAR_NAME], 16, 29, 22, ALIGN_LEFT, "Segoe UI"));
+    CHECK(item_is(&c.items[BAR_DOTS], 232, 29, 6, ALIGN_RIGHT, "Segoe UI"));
+    CHECK(BAR_FONT_COUNT == 10 && strcmp(BAR_FONTS[0], "Segoe UI") == 0 && strcmp(BAR_FONTS[9], "Consolas") == 0);
+    CHECK(bar_font_valid("Bahnschrift") && !bar_font_valid("Comic Sans MS") && !bar_font_valid(NULL));
+    CHECK(bar_item_index("time") == BAR_TIME && bar_item_index("dots") == BAR_DOTS && bar_item_index("logo") == -1);
+    /* aller-retour */
+    c.items[BAR_TIME].x = 200; c.items[BAR_TIME].y = 10; c.items[BAR_TIME].size = 40;
+    c.items[BAR_TIME].align = ALIGN_CENTER; strcpy(c.items[BAR_TIME].font, "Consolas");
+    c.items[BAR_DOTS].size = 12;
+    s = cfg_to_json(&c, 1);
+    CHECK(s && from(&d, s) == 0);
+    CHECK(item_is(&d.items[BAR_TIME], 200, 10, 40, ALIGN_CENTER, "Consolas"));
+    CHECK(d.items[BAR_DOTS].size == 12 && item_is(&d.items[BAR_DATE], 232, 29, 14, ALIGN_RIGHT, "Segoe UI"));
+    free(s);
+    cfg_free(&c);
+    cfg_free(&d);
+    /* champs fautifs : chacun reprend son defaut */
+    CHECK(from(&c, "{\"bar\":{\"time\":{\"x\":900,\"y\":12,\"size\":\"a\",\"align\":\"haut\",\"font\":\"Comic\"},"
+                   "\"date\":{\"size\":9},\"name\":{\"size\":49,\"align\":\"center\"},\"dots\":5},\"pages\":[{}]}") == 0);
+    CHECK(item_is(&c.items[BAR_TIME], 16, 12, 30, ALIGN_LEFT, "Segoe UI"));
+    CHECK(c.items[BAR_DATE].size == 14 && c.items[BAR_NAME].size == 22 && c.items[BAR_NAME].align == ALIGN_CENTER);
+    CHECK(item_is(&c.items[BAR_DOTS], 232, 29, 6, ALIGN_RIGHT, "Segoe UI"));
+    cfg_free(&c);
+    CHECK(from(&c, "{\"bar\":{\"dots\":{\"size\":3}},\"pages\":[{}]}") == 0 && c.items[BAR_DOTS].size == 6);
+    cfg_free(&c);
+    CHECK(from(&c, "{\"pages\":[{}]}") == 0 && item_is(&c.items[BAR_DATE], 232, 29, 14, ALIGN_RIGHT, "Segoe UI"));
+    cfg_free(&c);
+}
+
 int main(void)
 {
     test_default();
@@ -178,5 +220,6 @@ int main(void)
     test_secret();
     test_tolerance();
     test_pages();
+    test_bar();
     FIN("test_model");
 }

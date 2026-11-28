@@ -42,12 +42,57 @@ void cfg_clear_key(deck_key *k)
     memset(k, 0, sizeof *k);
 }
 
+const char *const BAR_FONTS[BAR_FONT_COUNT] = { "Segoe UI", "Bahnschrift", "Calibri", "Corbel", "Arial", "Verdana",
+                                                "Trebuchet MS", "Georgia", "Cambria", "Consolas" };
+const char *const BAR_ITEM_IDS[BAR_ITEMS] = { "time", "date", "name", "dots" };
+const char *const BAR_ALIGNS[3] = { "left", "center", "right" };
+
+void cfg_bar_default(bar_item items[BAR_ITEMS])
+{
+    static const bar_item def[BAR_ITEMS] = {
+        { 16, 29, 30, ALIGN_LEFT, "Segoe UI" }, { 232, 29, 14, ALIGN_RIGHT, "Segoe UI" },
+        { 16, 29, 22, ALIGN_LEFT, "Segoe UI" }, { 232, 29, 6, ALIGN_RIGHT, "Segoe UI" } };
+    memcpy(items, def, sizeof def);
+}
+
+static int index_of(const char *const *list, int n, const char *s)
+{
+    int i;
+    for (i = 0; s && i < n; i++)
+        if (strcmp(list[i], s) == 0) return i;
+    return -1;
+}
+
+int bar_font_valid(const char *font) { return index_of(BAR_FONTS, BAR_FONT_COUNT, font) >= 0; }
+int bar_item_index(const char *id) { return index_of(BAR_ITEM_IDS, BAR_ITEMS, id); }
+int bar_align_index(const char *id) { return index_of(BAR_ALIGNS, 3, id); }
+
+int bar_size_valid(int item, int size)
+{
+    return item == BAR_DOTS ? size >= 4 && size <= 16 : size >= 10 && size <= 48;
+}
+
+/* Lit un element : chaque champ absent ou invalide garde sa valeur par defaut. */
+static void read_bar_item(bar_item *it, int item, const jval *j)
+{
+    double x = json_num(json_get(j, "x"), -1), y = json_num(json_get(j, "y"), -1), sz = json_num(json_get(j, "size"), 0);
+    int a = bar_align_index(json_str(json_get(j, "align"), NULL));
+    const char *f = json_str(json_get(j, "font"), NULL);
+    if (json_type(j) != J_OBJ) return;
+    if (x >= 0 && x <= BAR_W) it->x = (int)x;
+    if (y >= 0 && y <= BAR_H) it->y = (int)y;
+    if (sz >= 4 && sz <= 48 && bar_size_valid(item, (int)sz)) it->size = (int)sz;
+    if (a >= 0) it->align = (bar_align)a;
+    if (bar_font_valid(f)) memcpy(it->font, f, strlen(f) + 1);
+}
+
 void cfg_default(deck_config *c)
 {
     memset(c, 0, sizeof *c);
     c->page_count = 1;
     page_name(&c->pages[0], 0);
     c->bar = BAR_PAGE;
+    cfg_bar_default(c->items);
     strcpy(c->obs_host, "127.0.0.1");
     c->obs_port = 4455;
 }
@@ -155,6 +200,8 @@ int cfg_from_json(deck_config *c, const char *text, size_t len)
             read_key(&c->pages[p].keys[k], json_at(keys, (size_t)k), count);
     }
     if (strcmp(json_str(json_get(root, "infobar"), ""), "clock") == 0) c->bar = BAR_CLOCK;
+    for (k = 0; k < BAR_ITEMS; k++)
+        read_bar_item(&c->items[k], k, json_get(json_get(root, "bar"), BAR_ITEM_IDS[k]));
     obs = json_get(root, "obs");
     if (json_type(obs) == J_OBJ) {
         const char *host = json_str(json_get(obs, "host"), "");
@@ -212,6 +259,23 @@ static void write_key(jbuf *b, const deck_key *k)
     jb_obj_end(b);
 }
 
+void cfg_write_bar(jbuf *b, const bar_item items[BAR_ITEMS])
+{
+    int i;
+    jb_obj_begin(b);
+    for (i = 0; i < BAR_ITEMS; i++) {
+        jb_key(b, BAR_ITEM_IDS[i]);
+        jb_obj_begin(b);
+        jb_key(b, "x"); jb_int(b, items[i].x);
+        jb_key(b, "y"); jb_int(b, items[i].y);
+        jb_key(b, "size"); jb_int(b, items[i].size);
+        jb_key(b, "align"); jb_str(b, BAR_ALIGNS[items[i].align]);
+        if (i != BAR_DOTS) { jb_key(b, "font"); jb_str(b, items[i].font); }
+        jb_obj_end(b);
+    }
+    jb_obj_end(b);
+}
+
 char *cfg_to_json(const deck_config *c, int with_secret)
 {
     jbuf b;
@@ -220,6 +284,8 @@ char *cfg_to_json(const deck_config *c, int with_secret)
     jb_obj_begin(&b);
     jb_key(&b, "version"); jb_int(&b, 1);
     jb_key(&b, "infobar"); jb_str(&b, c->bar == BAR_CLOCK ? "clock" : "page");
+    jb_key(&b, "bar");
+    cfg_write_bar(&b, c->items);
     jb_key(&b, "obs");
     jb_obj_begin(&b);
     jb_key(&b, "host"); jb_str(&b, c->obs_host);

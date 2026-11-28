@@ -80,6 +80,23 @@ static int apply(deck_config *c, int *current, const jval *v, um_result *r)
         else return err(r, "Affichage de l'Infobar inconnu.");
         return r->effect = UM_CHANGED;
     }
+    if (strcmp(t, "bar.item") == 0) {   /* disposition d'un element de l'Infobar */
+        int i = bar_item_index(json_str(json_get(v, "item"), NULL)), x, y, size;
+        int a = bar_align_index(json_str(json_get(v, "align"), NULL));
+        const char *font = json_str(json_get(v, "font"), NULL);
+        if (i < 0) return err(r, "\xC3\x89l\xC3\xA9ment de l'Infobar inconnu.");
+        if (get_int(v, "x", &x) || get_int(v, "y", &y) || x < 0 || x > BAR_W || y < 0 || y > BAR_H)
+            return err(r, "Position hors de l'Infobar.");
+        if (get_int(v, "size", &size) || !bar_size_valid(i, size)) return err(r, "Taille hors limites.");
+        if (a < 0) return err(r, "Alignement inconnu.");
+        if (i != BAR_DOTS && !bar_font_valid(font)) return err(r, "Police non propos\xC3\xA9" "e.");
+        c->items[i].x = x;
+        c->items[i].y = y;
+        c->items[i].size = size;
+        c->items[i].align = (bar_align)a;
+        if (i != BAR_DOTS) memcpy(c->items[i].font, font, strlen(font) + 1);
+        return r->effect = UM_CHANGED;
+    }
     if (strcmp(t, "key.swap") == 0) {
         int pa, ka, pb, kb;
         if (pair(c, json_get(v, "from"), &pa, &ka) || pair(c, json_get(v, "to"), &pb, &kb))
@@ -192,6 +209,12 @@ char *um_state_json(const deck_config *c, int current, const um_extra *x)
     jb_key(&b, "connected"); jb_bool(&b, x && x->connected);
     jb_key(&b, "page"); jb_int(&b, current);
     jb_key(&b, "infobar"); jb_str(&b, c->bar == BAR_CLOCK ? "clock" : "page");
+    jb_key(&b, "bar");
+    cfg_write_bar(&b, c->items);
+    jb_key(&b, "fonts");
+    jb_arr_begin(&b);
+    for (p = 0; p < BAR_FONT_COUNT; p++) jb_str(&b, BAR_FONTS[p]);
+    jb_arr_end(&b);
     jb_key(&b, "barImg");
     if (x && x->bar_img) data_url(&b, x->bar_img); else jb_null(&b);
     jb_key(&b, "pages");

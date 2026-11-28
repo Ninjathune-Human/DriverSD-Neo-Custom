@@ -12,6 +12,22 @@ typedef enum { ACT_NONE, ACT_OPEN, ACT_HOTKEY, ACT_OBS, ACT_FOLDER, ACT_PLUGIN }
 typedef enum { OBS_SCENE, OBS_RECORD, OBS_STREAM, OBS_MUTE } obs_op;
 typedef enum { BAR_PAGE, BAR_CLOCK } bar_mode;
 
+/* Disposition de l'Infobar (248 x 58) : chaque element a un point d'ancrage, une taille et une police. */
+#define BAR_W 248
+#define BAR_H 58
+enum { BAR_TIME, BAR_DATE, BAR_NAME, BAR_DOTS, BAR_ITEMS };
+typedef enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT } bar_align;
+typedef struct {
+    int x, y;            /* x : bord gauche, centre ou bord droit selon align ; y : milieu vertical */
+    int size;            /* texte : hauteur en px (10 a 48) ; points : diametre (4 a 16) */
+    bar_align align;
+    char font[32];       /* une des BAR_FONTS (inutilisee pour les points) */
+} bar_item;
+#define BAR_FONT_COUNT 10
+extern const char *const BAR_FONTS[BAR_FONT_COUNT];
+extern const char *const BAR_ITEM_IDS[BAR_ITEMS];   /* "time", "date", "name", "dots" */
+extern const char *const BAR_ALIGNS[3];             /* "left", "center", "right" */
+
 typedef struct {
     act_kind kind;
     char title[64];
@@ -35,12 +51,18 @@ typedef struct {
     int page_count;
     deck_page pages[MAX_PAGES];
     bar_mode bar;
+    bar_item items[BAR_ITEMS];
     char obs_host[256];
     int obs_port;
     char *obs_secret;         /* mot de passe chiffre (DPAPI) en base64, ou NULL */
 } deck_config;
 
 void cfg_default(deck_config *c);
+void cfg_bar_default(bar_item items[BAR_ITEMS]);
+int bar_font_valid(const char *font);     /* 1 si la police est dans BAR_FONTS */
+int bar_item_index(const char *id);       /* BAR_TIME..BAR_DOTS, ou -1 */
+int bar_align_index(const char *id);      /* ALIGN_LEFT..ALIGN_RIGHT, ou -1 */
+int bar_size_valid(int item, int size);
 void cfg_free(deck_config *c);
 void cfg_clear_key(deck_key *k);
 
@@ -48,6 +70,8 @@ void cfg_clear_key(deck_key *k);
 int cfg_from_json(deck_config *c, const char *text, size_t len);
 /* Chaine allouee. with_secret = 0 : sans obs.secret (export). */
 char *cfg_to_json(const deck_config *c, int with_secret);
+/* Ecrit l'objet "bar" (disposition de l'Infobar), pour config.json et l'etat envoye a la page. */
+void cfg_write_bar(jbuf *b, const bar_item items[BAR_ITEMS]);
 
 int cfg_add_page(deck_config *c);
 int cfg_delete_page(deck_config *c, int p);
