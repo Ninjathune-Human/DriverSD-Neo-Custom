@@ -11,4 +11,5 @@ while read -r nom sources; do
     "./tests/bin/$nom"
 done <<'EOF'
 test_neoproto
+test_json json.c
 EOF
