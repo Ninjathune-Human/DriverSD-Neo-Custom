@@ -403,37 +403,67 @@ int render_key(const icon96 *icon, const char *title, int flags, unsigned char *
     return rc;
 }
 
-int render_bar_page(const char *name, int page, int count, int flags, unsigned char **jpeg, size_t *len)
+/* Texte d'un element de l'Infobar : x selon l'alignement, centre vertical sur y (cellule ascent + descent). */
+static void bar_text(surface *s, const wchar_t *t, const bar_item *it, int weight, COLORREF c)
+{
+    wchar_t *face = u8_to_w(it->font);
+    HFONT f = CreateFontW(-it->size, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                          CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, face ? face : L"Segoe UI");
+    HFONT old = (HFONT)SelectObject(s->dc, f);
+    TEXTMETRICW tm;
+    SIZE sz = { 0, 0 };
+    int len = (int)wcslen(t), left;
+    GdiFlush();
+    GetTextMetricsW(s->dc, &tm);
+    GetTextExtentPoint32W(s->dc, t, len, &sz);
+    left = it->align == ALIGN_CENTER ? it->x - sz.cx / 2 : it->align == ALIGN_RIGHT ? it->x - sz.cx : it->x;
+    SetBkMode(s->dc, TRANSPARENT);
+    SetTextColor(s->dc, c);
+    TextOutW(s->dc, left, it->y - (tm.tmAscent + tm.tmDescent) / 2, t, len);
+    GdiFlush();
+    SelectObject(s->dc, old);
+    DeleteObject(f);
+    free(face);
+}
+
+int render_bar_page(const char *name, int page, int count, const bar_item *name_it, const bar_item *dots_it,
+                    int flags, unsigned char **jpeg, size_t *len)
 {
     surface s;
-    int rc = -1, i, dots_w = count > 1 ? count * 6 + (count - 1) * 6 : 0;
-    if (surf_open(&s, 248, 58) == 0) {
-        RECT r = { 16, 0, 248 - 16 - dots_w - (dots_w ? 12 : 0), 58 };
-        utext(&s, name, 22, FW_SEMIBOLD, C_TEXT, r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        for (i = 0; i < count && count > 1; i++) {
-            double cx = 248 - 16 - dots_w + i * 12 + 3;
-            disc(&s, cx, 29, 3, i == page ? C_TEXT : C_DIM);
+    int rc = -1, i;
+    if (surf_open(&s, BAR_W, BAR_H) == 0) {
+        wchar_t *w = u8_to_w(name);
+        if (w) {
+            bar_text(&s, w, name_it, FW_SEMIBOLD, C_TEXT);
+            free(w);
+        }
+        if (count > 1) {   /* points : un diametre d'ecart, ancres comme un texte */
+            double d = dots_it->size, total = (2 * count - 1) * d;
+            double left = dots_it->align == ALIGN_CENTER ? dots_it->x - total / 2
+                        : dots_it->align == ALIGN_RIGHT ? dots_it->x - total : dots_it->x;
+            for (i = 0; i < count; i++)
+                disc(&s, left + i * 2 * d + d / 2, dots_it->y, d / 2, i == page ? C_TEXT : C_DIM);
         }
         opaque(&s);
-        rc = encode_jpeg(s.px, 248, 58, !(flags & RK_NOFLIP), jpeg, len);
+        rc = encode_jpeg(s.px, BAR_W, BAR_H, !(flags & RK_NOFLIP), jpeg, len);
         surf_close(&s);
     }
     return rc;
 }
 
-int render_bar_clock(const SYSTEMTIME *t, int flags, unsigned char **jpeg, size_t *len)
+int render_bar_clock(const SYSTEMTIME *t, const bar_item *time_it, const bar_item *date_it,
+                     int flags, unsigned char **jpeg, size_t *len)
 {
     surface s;
     int rc = -1;
     wchar_t hm[8], date[64];
     swprintf(hm, 8, L"%02d:%02d", (int)t->wHour, (int)t->wMinute);
     if (!GetDateFormatEx(L"fr-FR", 0, t, L"dddd dd/MM", date, 64, NULL)) date[0] = 0;
-    if (surf_open(&s, 248, 58) == 0) {
-        RECT r1 = { 16, 0, 140, 58 }, r2 = { 120, 0, 232, 58 };
-        text(&s, hm, 30, FW_SEMIBOLD, C_TEXT, r1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        text(&s, date, 14, FW_NORMAL, C_GREY, r2, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    if (surf_open(&s, BAR_W, BAR_H) == 0) {
+        bar_text(&s, hm, time_it, FW_SEMIBOLD, C_TEXT);
+        bar_text(&s, date, date_it, FW_NORMAL, C_GREY);
         opaque(&s);
-        rc = encode_jpeg(s.px, 248, 58, !(flags & RK_NOFLIP), jpeg, len);
+        rc = encode_jpeg(s.px, BAR_W, BAR_H, !(flags & RK_NOFLIP), jpeg, len);
         surf_close(&s);
     }
     return rc;

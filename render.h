@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 #include <stddef.h>
+#include "model.h"
 
 typedef struct {
     unsigned char px[96 * 96 * 4];   /* BGRA premultiplie, ligne par ligne depuis le haut */
@@ -25,8 +26,11 @@ int icon_from_b64(const char *b64, icon96 *out);
 int icon_to_b64(const icon96 *in, char **b64);
 
 int render_key(const icon96 *icon, const char *title, int flags, unsigned char **jpeg, size_t *len);
-int render_bar_page(const char *name, int page, int count, int flags, unsigned char **jpeg, size_t *len);
-int render_bar_clock(const SYSTEMTIME *t, int flags, unsigned char **jpeg, size_t *len);
+/* Infobar : chaque element est dessine a son ancrage, dans sa police et sa taille (model.h, bar_item). */
+int render_bar_page(const char *name, int page, int count, const bar_item *name_it, const bar_item *dots_it,
+                    int flags, unsigned char **jpeg, size_t *len);
+int render_bar_clock(const SYSTEMTIME *t, const bar_item *time_it, const bar_item *date_it,
+                     int flags, unsigned char **jpeg, size_t *len);
 
 /* Decode une image (JPEG, PNG...) en BGRA 32 bits allouee. 0 ou -1. */
 int render_decode(const unsigned char *data, size_t len, int *w, int *h, unsigned char **bgra);

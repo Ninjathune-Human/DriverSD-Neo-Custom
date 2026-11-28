@@ -253,9 +253,10 @@ static int render_bar(int flags, unsigned char **jpeg, size_t *len)
     if (g_cfg.bar == BAR_CLOCK) {
         SYSTEMTIME t;
         GetLocalTime(&t);
-        return render_bar_clock(&t, flags, jpeg, len);
+        return render_bar_clock(&t, &g_cfg.items[BAR_TIME], &g_cfg.items[BAR_DATE], flags, jpeg, len);
     }
-    return render_bar_page(g_cfg.pages[g_page].name, g_page, g_cfg.page_count, flags, jpeg, len);
+    return render_bar_page(g_cfg.pages[g_page].name, g_page, g_cfg.page_count, &g_cfg.items[BAR_NAME],
+                           &g_cfg.items[BAR_DOTS], flags, jpeg, len);
 }
 
 /* Envoie l'image si le Neo affiche autre chose ; garde l'image envoyee (prend jpeg). */

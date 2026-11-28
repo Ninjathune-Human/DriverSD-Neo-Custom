@@ -131,6 +131,77 @@ static int opaque_pixels(const icon96 *ic)
     return n;
 }
 
+/* Colonnes extremes contenant un pixel clair (lumiere > 128) entre les lignes y0 et y1 ; 0 si trouve. */
+static int bright_cols(const unsigned char *j, size_t n, int y0, int y1, int *minx, int *maxx)
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, x, y;
+    *minx = 10000;
+    *maxx = -1;
+    if (render_decode(j, n, &w, &h, &px) != 0) return -1;
+    for (y = y0; y <= y1 && y < h; y++)
+        for (x = 0; x < w; x++) {
+            const unsigned char *p = px + ((size_t)y * w + x) * 4;
+            if ((p[0] + p[1] + p[2]) / 3 > 128) {
+                if (x < *minx) *minx = x;
+                if (x > *maxx) *maxx = x;
+            }
+        }
+    free(px);
+    return *maxx >= 0 ? 0 : -1;
+}
+
+/* Disposition de l'Infobar : l'element est dessine a son ancrage, dans sa police. */
+static void test_bar_layout(void)
+{
+    bar_item it[BAR_ITEMS];
+    SYSTEMTIME st;
+    unsigned char *j = NULL, *j2 = NULL;
+    size_t n = 0, n2 = 0;
+    int lo, hi;
+    char longname[256];
+    memset(&st, 0, sizeof st);
+    st.wYear = 2026; st.wMonth = 11; st.wDay = 28; st.wDayOfWeek = 6; st.wHour = 9; st.wMinute = 33;
+    cfg_bar_default(it);
+    it[BAR_TIME].size = 20; it[BAR_TIME].y = 22;
+    it[BAR_DATE].size = 10; it[BAR_DATE].y = 50;
+    CHECK(render_bar_clock(&st, &it[BAR_TIME], &it[BAR_DATE], RK_NOFLIP, &j, &n) == 0
+          && bright_cols(j, n, 8, 38, &lo, &hi) == 0 && lo >= 14 && lo <= 24);
+    free(j);
+    it[BAR_TIME].x = 150;
+    CHECK(render_bar_clock(&st, &it[BAR_TIME], &it[BAR_DATE], RK_NOFLIP, &j, &n) == 0
+          && bright_cols(j, n, 8, 38, &lo, &hi) == 0 && lo >= 140 && lo <= 160);
+    free(j);
+    it[BAR_TIME].x = 124; it[BAR_TIME].align = ALIGN_CENTER;
+    CHECK(render_bar_clock(&st, &it[BAR_TIME], &it[BAR_DATE], RK_NOFLIP, &j, &n) == 0
+          && bright_cols(j, n, 8, 38, &lo, &hi) == 0 && lo < 124 && hi > 124);
+    free(j);
+    it[BAR_TIME].x = 232; it[BAR_TIME].align = ALIGN_RIGHT;
+    CHECK(render_bar_clock(&st, &it[BAR_TIME], &it[BAR_DATE], RK_NOFLIP, &j, &n) == 0
+          && bright_cols(j, n, 8, 38, &lo, &hi) == 0 && hi >= 222 && hi <= 234);
+    free(j);
+    /* la police compte */
+    strcpy(it[BAR_TIME].font, "Consolas");
+    CHECK(render_bar_clock(&st, &it[BAR_TIME], &it[BAR_DATE], RK_NOFLIP, &j, &n) == 0);
+    strcpy(it[BAR_TIME].font, "Georgia");
+    CHECK(render_bar_clock(&st, &it[BAR_TIME], &it[BAR_DATE], RK_NOFLIP, &j2, &n2) == 0);
+    CHECK(n != n2 || memcmp(j, j2, n) != 0);
+    free(j);
+    free(j2);
+    /* points centres sur x = 124 */
+    it[BAR_NAME].y = 10; it[BAR_NAME].size = 10;
+    it[BAR_DOTS].x = 124; it[BAR_DOTS].align = ALIGN_CENTER; it[BAR_DOTS].size = 8;
+    CHECK(render_bar_page("A", 0, 3, &it[BAR_NAME], &it[BAR_DOTS], RK_NOFLIP, &j, &n) == 0
+          && bright_cols(j, n, 26, 32, &lo, &hi) == 0 && lo < 124 && hi > 124 && lo > 90 && hi < 158);
+    free(j);
+    /* nom tres long pose au bord droit : coupe, sans erreur */
+    memset(longname, 'W', 200);
+    longname[200] = 0;
+    it[BAR_NAME].x = 248;
+    CHECK(render_bar_page(longname, 0, 3, &it[BAR_NAME], &it[BAR_DOTS], RK_NOFLIP, &j, &n) == 0 && n > 0);
+    free(j);
+}
+
 static void test_render(void)
 {
     static icon96 rouge_haut, ic, ic2;
@@ -139,6 +210,7 @@ static void test_render(void)
     int w = 0, h = 0, i;
     char *b = NULL;
     SYSTEMTIME st;
+    bar_item bar[BAR_ITEMS];
 
     CHECK(render_init() == 0);
     for (i = 0; i < 96 * 48; i++) { rouge_haut.px[i * 4 + 2] = 255; rouge_haut.px[i * 4 + 3] = 255; }
@@ -151,16 +223,19 @@ static void test_render(void)
     free(j);
     CHECK(render_key(NULL, "x", RK_LIT_RED | RK_ALERT | RK_NOFLIP, &j, &n) == 0 && n > 0);
     free(j);
-    CHECK(render_bar_page("Cr\xC3\xA9" "a", 2, 10, RK_NOFLIP, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 248 && h == 58);
+    cfg_bar_default(bar);
+    CHECK(render_bar_page("Cr\xC3\xA9" "a", 2, 10, &bar[BAR_NAME], &bar[BAR_DOTS], RK_NOFLIP, &j, &n) == 0
+          && decode_size(j, n, &w, &h) && w == 248 && h == 58);
     free(j);
     GetLocalTime(&st);
-    CHECK(render_bar_clock(&st, 0, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 248);
+    CHECK(render_bar_clock(&st, &bar[BAR_TIME], &bar[BAR_DATE], 0, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 248);
     free(j);
     CHECK(icon_from_file(L"C:\\Windows\\notepad.exe", &ic) == 0 && opaque_pixels(&ic) > 500);
     CHECK(icon_to_b64(&ic, &b) == 0 && b != NULL && icon_from_b64(b, &ic2) == 0);
     free(b);
     CHECK(icon_from_file(L"C:\\nexiste\\pas.png", &ic) != 0);
     CHECK(icon_from_b64("pas du base64 !", &ic) != 0);
+    test_bar_layout();
 }
 
 /* ---------- actions ---------- */
