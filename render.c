@@ -293,6 +293,7 @@ static int encode_jpeg(const unsigned char *bgra, int w, int h, int flip, unsign
     HRESULT hr;
     int i, n = w * h;
     *jpeg = NULL;
+    memset(&stat, 0, sizeof stat);
     if (!rgb || !wic) { free(rgb); return -1; }
     for (i = 0; i < n; i++) {
         const unsigned char *s = bgra + (size_t)(flip ? n - 1 - i : i) * 4;
