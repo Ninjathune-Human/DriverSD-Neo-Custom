@@ -12,4 +12,5 @@ while read -r nom sources; do
 done <<'EOF'
 test_neoproto
 test_json json.c
+test_model model.c json.c
 EOF
