@@ -13,6 +13,7 @@
 #include "actions.h"
 #include "plugins.h"
 #include "obs.h"
+#include "updater.h"
 #include <shlobj.h>
 #include <bcrypt.h>
 
@@ -585,6 +586,53 @@ static void test_obs_live(void)
     closesocket(fake_listen);
 }
 
+/* ---------- mise a jour : mise en place du nouvel exe, et vrai telechargement depuis GitHub ---------- */
+
+static int content_is(const wchar_t *path, const char *want)
+{
+    size_t n = 0;
+    char *c = file_read(path, &n);
+    int ok = c && n == strlen(want) && memcmp(c, want, n) == 0;
+    free(c);
+    return ok;
+}
+
+static void test_updater(void)
+{
+    wchar_t sub[MAX_PATH], exe[MAX_PATH], old[MAX_PATH], fb[MAX_PATH], miss[MAX_PATH], out[MAX_PATH], want[MAX_PATH];
+    upd_info info;
+    unsigned char *data = NULL;
+    size_t len = 0;
+    int rc;
+    swprintf(sub, MAX_PATH, L"%ls\\maj", dir);
+    CreateDirectoryW(sub, NULL);
+    swprintf(exe, MAX_PATH, L"%ls\\app.exe", sub);
+    swprintf(old, MAX_PATH, L"%ls\\app.exe.old", sub);
+    swprintf(fb, MAX_PATH, L"%ls\\secours\\Programs\\DriverSD-Neo Custom", sub);
+    file_write(exe, "OLD", 3);
+    /* en place : l'exe devient .old, le nouveau prend sa place */
+    CHECK(upd_place(exe, (const unsigned char *)"NEW", 3, fb, out, MAX_PATH) == 0 && wcscmp(out, exe) == 0);
+    CHECK(content_is(exe, "NEW") && content_is(old, "OLD"));
+    /* un .old reste d'une mise a jour precedente : remplace */
+    CHECK(upd_place(exe, (const unsigned char *)"NEW2", 4, fb, out, MAX_PATH) == 0 && wcscmp(out, exe) == 0);
+    CHECK(content_is(exe, "NEW2") && content_is(old, "NEW"));
+    /* dossier inaccessible : installation dans le dossier de secours (cree au besoin) */
+    swprintf(miss, MAX_PATH, L"%ls\\absent\\app.exe", sub);
+    swprintf(want, MAX_PATH, L"%ls\\DriverSD-Neo-Custom.exe", fb);
+    CHECK(upd_place(miss, (const unsigned char *)"NEW", 3, fb, out, MAX_PATH) == 0 && wcscmp(out, want) == 0);
+    CHECK(content_is(want, "NEW"));
+    /* reseau : derniere version publiee, telechargee et verifiee */
+    rc = upd_fetch_latest(&info);
+    if (rc == 0) {
+        CHECK(upd_download(&info, &data, &len) == 0 && len == info.size);
+        free(data);
+    } else if (rc == -1 || rc == -2) {
+        printf("test_updater : reseau ignore (%d)\n", rc);
+    } else {
+        CHECK(rc == 0);
+    }
+}
+
 int main(void)
 {
     make_dir();
@@ -595,6 +643,7 @@ int main(void)
     test_plugins();
     test_obs_silent();
     test_obs_live();
+    test_updater();
     obs_shutdown();
     WSACleanup();
     FIN("test_win");

@@ -24,6 +24,8 @@ jobs:
 
       - name: Compiler et tester
         shell: cmd
+        env:
+          APP_VERSION: 1.0.${{ github.run_number }}
         run: call build.cmd
 
       - name: Fabriquer le zip du plugin Dictée Claude

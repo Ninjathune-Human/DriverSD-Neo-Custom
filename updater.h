@@ -1,0 +1,25 @@
+/* updater.h - mise a jour depuis GitHub : verification et telechargement (WinHTTP, dans un fil),
+   mise en place du nouvel exe. */
+#ifndef SDNEO_UPDATER_H
+#define SDNEO_UPDATER_H
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include "update.h"
+
+#define WM_APP_UPDATE      (WM_APP + 9)    /* lParam : upd_info* alloue si une version plus recente existe, sinon NULL */
+#define WM_APP_UPDATE_DONE (WM_APP + 10)   /* wParam 0 : lParam = wchar_t* alloue (nouvel exe) ;
+                                              wParam 1 : lParam = message UTF-8 alloue */
+
+int upd_fetch_latest(upd_info *out);       /* 0 ; -1 reseau ; -2 statut HTTP ; -3 reponse refusee */
+int upd_download(const upd_info *info, unsigned char **data, size_t *len);   /* 0 si telecharge et verifie ; -3 empreinte */
+/* Met le nouvel exe a la place de exe (l'ancien devient exe.old), ou dans fallback_dir si le dossier de exe
+   n'est pas accessible en ecriture. 0 ; out = chemin du nouvel exe. */
+int upd_place(const wchar_t *exe, const unsigned char *data, size_t len, const wchar_t *fallback_dir,
+              wchar_t *out, size_t outcap);
+void upd_check_async(HWND notify, const char *current);
+void upd_install_async(HWND notify, const upd_info *info);
+
+#endif
