@@ -1060,7 +1060,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_APP_UPDATE: {
         int manual = g_check_manual;
-        wchar_t msg[128];
+        wchar_t text[128];
         g_checking = g_check_manual = 0;
         if (lp) {                       /* sinon (a jour, ou pas de reseau) : rien ne change */
             free(g_update);
@@ -1069,10 +1069,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             push_state();
         }
         if (manual) {                   /* recherche lancee depuis le menu : reponse visible */
-            if (lp) swprintf(msg, 128, L"Version v%hs disponible : clic droit sur l'icône pour l'installer.", g_update->version);
-            else if (wp == UPD_CHECK_FAILED) swprintf(msg, 128, L"Recherche impossible : vérifie la connexion à Internet.");
-            else swprintf(msg, 128, L"DriverSD-Neo Custom est à jour (v%hs).", APP_VERSION);
-            notify(msg);
+            if (lp) swprintf(text, 128, L"Version v%hs disponible : clic droit sur l'icône pour l'installer.", g_update->version);
+            else if (wp == UPD_CHECK_FAILED) swprintf(text, 128, L"Recherche impossible : vérifie la connexion à Internet.");
+            else swprintf(text, 128, L"DriverSD-Neo Custom est à jour (v%hs).", APP_VERSION);
+            notify(text);
         }
         return 0;
     }
