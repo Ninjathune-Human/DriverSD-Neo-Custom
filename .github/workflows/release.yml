@@ -26,6 +26,12 @@ jobs:
         shell: cmd
         run: call build.cmd
 
+      - name: Fabriquer le zip du plugin Dictée Claude
+        shell: cmd
+        run: |
+          tar.exe -a -cf Dictee-Claude.zip -C plugins\dictee-claude plugin.json claude-dictee.ps1 imgs
+          tar.exe -tf Dictee-Claude.zip
+
       - name: Vérifier la taille de l'exécutable
         if: hashFiles('DriverSD-Neo-Custom.exe') != ''
         shell: bash

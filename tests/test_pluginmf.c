@@ -1,4 +1,5 @@
 /* Tests du format des plugins (pluginmf.h). */
+#include <stdio.h>
 #include <stdlib.h>
 #include "check.h"
 #include "pluginmf.h"
@@ -142,6 +143,35 @@ static void test_output(void)
     pl_free(&m);
 }
 
+/* Le plugin publie avec l'appli (plugins/dictee-claude) : plugin.json reel, images et script presents. */
+static void test_published(void)
+{
+    static const char *files[] = { "plugins/dictee-claude/imgs/key.png", "plugins/dictee-claude/imgs/key-rec.png",
+                                   "plugins/dictee-claude/imgs/action.png", "plugins/dictee-claude/claude-dictee.ps1" };
+    FILE *f = fopen("plugins/dictee-claude/plugin.json", "rb");
+    char buf[8192], err[160];
+    size_t n = 0;
+    pl_manifest m;
+    unsigned i;
+    CHECK(f != NULL);
+    if (!f) return;
+    n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    CHECK(pl_parse(&m, buf, n, err, sizeof err) == 0);
+    CHECK_STR(m.id, "ninjathune.dictee-claude");
+    CHECK(m.action_count == 1 && m.actions[0].state_count == 2 && m.actions[0].next_state == 1);
+    CHECK_STR(m.actions[0].states[0].name, "IDLE");
+    CHECK_STR(m.actions[0].states[1].name, "REC");
+    CHECK(m.actions[0].timeout_s == 45);
+    pl_free(&m);
+    for (i = 0; i < sizeof files / sizeof files[0]; i++) {
+        FILE *g = fopen(files[i], "rb");
+        CHECK(g != NULL);
+        if (g) fclose(g);
+    }
+}
+
 int main(void)
 {
     test_dictee();
@@ -149,5 +179,6 @@ int main(void)
     test_rejects();
     test_paths_ids();
     test_output();
+    test_published();
     FIN("test_pluginmf");
 }

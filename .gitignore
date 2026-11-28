@@ -8,3 +8,4 @@
 tests/bin/
 packages/
 obj/
+*.zip

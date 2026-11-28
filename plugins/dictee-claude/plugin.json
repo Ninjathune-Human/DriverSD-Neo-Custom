@@ -1,0 +1,21 @@
+{
+  "id": "ninjathune.dictee-claude",
+  "name": "Dictée Claude",
+  "version": "1.2.0",
+  "author": "Ninjathune",
+  "actions": [
+    {
+      "id": "dicter",
+      "name": "Dicter",
+      "description": "1er appui : dictée. 2e appui : arrêt et envoi.",
+      "icon": "imgs/action.png",
+      "states": [
+        { "name": "IDLE", "image": "imgs/key.png" },
+        { "name": "REC", "image": "imgs/key-rec.png" }
+      ],
+      "run": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{plugin}\\claude-dictee.ps1"],
+      "timeout": 45,
+      "onPress": "next-state"
+    }
+  ]
+}
