@@ -45,6 +45,7 @@ static int apply(deck_config *c, int *current, const jval *v, um_result *r)
     if (strcmp(t, "hello") == 0) return r->effect = UM_HELLO;
     if (strcmp(t, "obs.lists") == 0) return r->effect = UM_OBS_LISTS;
     if (strcmp(t, "plugin.zip") == 0) return r->effect = UM_PLUGIN_ZIP;
+    if (strcmp(t, "update.install") == 0) return r->effect = UM_UPDATE;
     if (strcmp(t, "config.export") == 0) return r->effect = UM_EXPORT;
     if (strcmp(t, "config.import") == 0) return r->effect = UM_IMPORT;
 
@@ -208,6 +209,9 @@ char *um_state_json(const deck_config *c, int current, const um_extra *x)
     jb_key(&b, "t"); jb_str(&b, "state");
     jb_key(&b, "connected"); jb_bool(&b, x && x->connected);
     jb_key(&b, "page"); jb_int(&b, current);
+    jb_key(&b, "version"); jb_str(&b, x && x->version ? x->version : "0.0.0");
+    jb_key(&b, "update"); jb_str(&b, x ? x->update : NULL);
+    jb_key(&b, "updating"); jb_bool(&b, x && x->updating);
     jb_key(&b, "infobar"); jb_str(&b, c->bar == BAR_CLOCK ? "clock" : "page");
     jb_key(&b, "bar");
     cfg_write_bar(&b, c->items);

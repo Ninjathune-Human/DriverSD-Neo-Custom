@@ -8,7 +8,7 @@
 typedef enum {
     UM_NONE, UM_CHANGED, UM_HELLO, UM_SELECT, UM_BROWSE_OPEN, UM_BROWSE_ICON, UM_FILE_OPEN,
     UM_FILE_ICON, UM_OBS_CONN, UM_OBS_LISTS, UM_PLUGIN_ZIP, UM_PLUGIN_CONFIRM,
-    UM_PLUGIN_UNINSTALL, UM_EXPORT, UM_IMPORT, UM_OPEN_TARGET, UM_ERROR
+    UM_PLUGIN_UNINSTALL, UM_EXPORT, UM_IMPORT, UM_OPEN_TARGET, UM_UPDATE, UM_ERROR
 } um_effect;
 
 typedef struct {
@@ -32,6 +32,9 @@ typedef struct {
     um_img_fn img;              /* apercu JPEG base64 d'une touche, ou NULL */
     void *ctx;
     const char *bar_img;        /* apercu JPEG base64 de l'Infobar, ou NULL */
+    const char *version;        /* version de l'exe, ou NULL */
+    const char *update;         /* version plus recente publiee, ou NULL */
+    int updating;               /* installation en cours */
 } um_extra;
 
 char *um_state_json(const deck_config *c, int current, const um_extra *x);

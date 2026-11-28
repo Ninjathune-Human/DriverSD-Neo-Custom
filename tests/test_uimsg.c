@@ -191,6 +191,35 @@ static void test_bar_item(void)
     cfg_free(&c);
 }
 
+/* Mise a jour : message et etat. */
+static void test_update_msg(void)
+{
+    deck_config c;
+    int cur = 0;
+    um_result r;
+    um_extra x;
+    char *s;
+    jval *v;
+    cfg_default(&c);
+    CHECK(A("{\"t\":\"update.install\"}") == UM_UPDATE);
+    memset(&x, 0, sizeof x);
+    x.version = "1.0.22";
+    s = um_state_json(&c, 0, &x);
+    v = s ? json_parse(s, strlen(s)) : NULL;
+    CHECK(v && strcmp(json_str(json_get(v, "version"), ""), "1.0.22") == 0);
+    CHECK(v && json_type(json_get(v, "update")) == J_NULL && json_bool(json_get(v, "updating"), 1) == 0);
+    json_free(v);
+    free(s);
+    x.update = "1.0.23";
+    x.updating = 1;
+    s = um_state_json(&c, 0, &x);
+    v = s ? json_parse(s, strlen(s)) : NULL;
+    CHECK(v && strcmp(json_str(json_get(v, "update"), ""), "1.0.23") == 0 && json_bool(json_get(v, "updating"), 0) == 1);
+    json_free(v);
+    free(s);
+    cfg_free(&c);
+}
+
 int main(void)
 {
     test_pages_keys();
@@ -198,5 +227,6 @@ int main(void)
     test_state();
     test_default_titles();
     test_bar_item();
+    test_update_msg();
     FIN("test_uimsg");
 }
