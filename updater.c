@@ -191,20 +191,24 @@ static DWORD WINAPI install_thread(LPVOID p)
     return 0;
 }
 
-static void start(LPTHREAD_START_ROUTINE fn, HWND notify, const char *current, const upd_info *info)
+static int start(LPTHREAD_START_ROUTINE fn, HWND notify, const char *current, const upd_info *info)
 {
     job *j = (job *)calloc(1, sizeof *j);
     HANDLE t;
-    if (!j) return;
+    if (!j) return -1;
     j->hwnd = notify;
     if (current) snprintf(j->current, sizeof j->current, "%s", current);
     if (info) j->info = *info;
     t = CreateThread(NULL, 0, fn, j, 0, NULL);
-    if (t) CloseHandle(t);
-    else free(j);
+    if (!t) {
+        free(j);
+        return -1;
+    }
+    CloseHandle(t);
+    return 0;
 }
 
-void upd_check_async(HWND notify, const char *current) { start(check_thread, notify, current, NULL); }
+int upd_check_async(HWND notify, const char *current) { return start(check_thread, notify, current, NULL); }
 void upd_install_async(HWND notify, const upd_info *info) { start(install_thread, notify, NULL, info); }
 
 int upd_claim_run(const wchar_t *key, const wchar_t *value)

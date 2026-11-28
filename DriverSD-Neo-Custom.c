@@ -767,7 +767,12 @@ static void start_check(void)
 {
     if (g_checking) return;
     g_checking = 1;
-    upd_check_async(g_hwnd, APP_VERSION);
+    if (upd_check_async(g_hwnd, APP_VERSION) == 0) return;
+    g_checking = 0;                     /* rien n'est lance : ne pas rester bloque « en cours » */
+    if (g_check_manual) {
+        g_check_manual = 0;
+        notify(L"Recherche impossible : vérifie la connexion à Internet.");
+    }
 }
 
 static void start_update(void)

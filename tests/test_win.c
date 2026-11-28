@@ -654,7 +654,7 @@ static void test_check_async(void)
     WPARAM wp = 99;
     LPARAM lp = 0;
     CHECK(h != NULL);
-    upd_check_async(h, "999.0.0");
+    CHECK(upd_check_async(h, "999.0.0") == 0);   /* recherche lancee : une reponse viendra */
     CHECK(wait_update(h, &wp, &lp) == 0);
     if (wp == UPD_CHECK_FAILED) {
         printf("test_check_async : reseau ignore\n");

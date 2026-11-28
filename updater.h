@@ -25,7 +25,8 @@ int upd_place(const wchar_t *exe, const unsigned char *data, size_t len, const w
    pour qu'une ancienne copie, ou celle d'avant une mise a jour deplacee, ne demarre plus a sa place.
    1 repris ; 0 desactive ; -1 erreur. */
 int upd_claim_run(const wchar_t *key, const wchar_t *value);
-void upd_check_async(HWND notify, const char *current);
+/* 0 : recherche lancee, WM_APP_UPDATE suivra ; -1 : rien n'est lance (aucun message ne viendra). */
+int upd_check_async(HWND notify, const char *current);
 void upd_install_async(HWND notify, const upd_info *info);
 
 #endif
