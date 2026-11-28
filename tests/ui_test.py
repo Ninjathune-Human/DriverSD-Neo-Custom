@@ -1,0 +1,128 @@
+"""Tests de la page de reglage (ui/index.html) dans Chrome, avec le pont simule.
+
+Lancer : python3 tests/ui_test.py  (Playwright + Chrome installes)
+"""
+import pathlib
+import sys
+
+from playwright.sync_api import sync_playwright
+
+PAGE = pathlib.Path(__file__).resolve().parent.parent / "ui" / "index.html"
+echecs = []
+
+
+def check(cond, msg):
+    if not cond:
+        echecs.append(msg)
+        print("ECHEC :", msg)
+
+
+def run(browser, touch):
+    ctx = browser.new_context(viewport={"width": 1100, "height": 720}, has_touch=touch, is_mobile=False)
+    page = ctx.new_page()
+    errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(PAGE.as_uri())
+    page.wait_for_selector(".neo-key")
+
+    def sent():
+        return page.evaluate("window.__sent")
+
+    def last():
+        return sent()[-1]
+
+    def box(sel):
+        return page.locator(sel).first.bounding_box()
+
+    mode = "tactile" if touch else "souris"
+
+    # hauteur des boutons (cahier des charges, regle de hauteur)
+    h = box(".btn")["height"]
+    check(h == (44 if touch else 36), f"{mode} : hauteur de bouton {h}")
+    if touch:
+        ctx.close()
+        return errors
+
+    # onglet par defaut
+    check(page.locator('[role=tab][aria-selected=true]').inner_text().strip() == "Touches", "onglet Touches par defaut")
+
+    # touche vide : choix d'une action
+    page.click(".neo-key >> nth=7")
+    page.click("text=Ouvrir une application")
+    check(last() == {"t": "open.browse", "page": 0, "key": 7}, f"open.browse : {last()}")
+
+    page.click(".neo-key >> nth=7")
+    page.click("button:has-text('Raccourci')")
+    page.keyboard.press("Control+Shift+S")
+    check(last().get("t") == "key.set" and last().get("action") == {"type": "hotkey", "vk": [17, 16, 83]},
+          f"raccourci : {last()}")
+
+    # vider la touche, puis OBS : scene choisie dans la liste, enregistrement direct
+    page.click(".neo-key >> nth=7")
+    page.click("text=Vider la touche")
+    check(last() == {"t": "key.clear", "page": 0, "key": 7}, f"vider : {last()}")
+    page.click(".neo-key >> nth=7")
+    page.click("button:has-text('OBS')")
+    page.click("text=Changer de sc\u00e8ne")
+    page.select_option("#f-obsname", "Pause")
+    check(last() == {"t": "key.set", "page": 0, "key": 7, "action": {"type": "obs", "op": "scene", "name": "Pause"}},
+          f"obs scene : {last()}")
+    page.click("text=Enregistrement")
+    check(last().get("action") == {"type": "obs", "op": "record"}, f"obs record : {last()}")
+
+    # Infobar
+    page.click(".neo-bar")
+    check(page.locator('[role=tab][aria-selected=true]').inner_text().strip() == "Infobar", "clic Infobar -> onglet Infobar")
+    page.click("text=Horloge")
+    check(last() == {"t": "bar.mode", "mode": "clock"}, f"bar.mode : {last()}")
+
+    # touche remplie : actions destructives visibles sans survol
+    page.click(".neo-key >> nth=0")
+    check(page.locator("text=Vider la touche").is_visible(), "Vider la touche visible")
+
+    # echange par glisser-deposer
+    a = box(".neo-key >> nth=0")
+    b = box(".neo-key >> nth=5")
+    page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    page.mouse.down()
+    for i in range(1, 11):
+        page.mouse.move(a["x"] + a["width"] / 2 + (b["x"] - a["x"]) * i / 10,
+                        a["y"] + a["height"] / 2 + (b["y"] - a["y"]) * i / 10)
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    check(last() == {"t": "key.swap", "from": [0, 0], "to": [0, 5]}, f"key.swap : {last()}")
+
+    # pages : 3 + 7 = 10, le + disparait
+    for _ in range(7):
+        page.click('[aria-label="Ajouter une page"]')
+        page.wait_for_timeout(30)
+    check(page.locator('[aria-label="Ajouter une page"]').count() == 0, "le + disparait a 10 pages")
+    check(page.locator(".page-ind [aria-current=page]").count() == 1, "une seule page courante")
+
+    # supprimer une page qui contient des touches demande confirmation
+    page.click(".page-ind button >> text=1")
+    page.click("text=Supprimer la page")
+    check(page.locator("dialog[open]").count() == 1, "confirmation avant suppression")
+    page.click("dialog[open] >> text=Annuler")
+
+    # plug-ins
+    page.click("[role=tab] >> text=Plug-ins")
+    check(page.locator("text=Désinstaller").first.is_visible(), "Desinstaller visible")
+
+    # Neo absent
+    page.evaluate("window.__recv(Object.assign({}, window.__mockState(), {connected:false}))")
+    check(page.locator("text=Neo absent").is_visible(), "Neo absent affiche")
+
+    ctx.close()
+    return errors
+
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(channel="chrome", headless=True)
+    errs = run(browser, False) + run(browser, True)
+    browser.close()
+
+check(errs == [], f"erreurs console : {errs}")
+print("ui_test :", "ECHEC" if echecs else "OK")
+sys.exit(1 if echecs else 0)
