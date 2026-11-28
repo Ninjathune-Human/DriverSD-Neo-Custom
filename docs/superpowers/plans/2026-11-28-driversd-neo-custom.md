@@ -34,7 +34,7 @@
 
 ---
 
-### Tâche 1 : dépôt, outillage et protocole du Neo
+### Task 1: dépôt, outillage et protocole du Neo
 
 **Fichiers :**
 - Créer : `neoproto.h`, `tests/test_neoproto.c`, `tests/check.h`, `tests/run.sh`, `.gitignore`, `LICENSE` (MIT, « Ninjathune »), `app.manifest` (copie de celui de DriverJBL-Q Custom)
@@ -87,7 +87,7 @@ CHECK(neo_build_reset(f, 32) == 0 && f[0]==0x03 && f[1]==0x02 && f[2]==0);
 - [ ] **Étape 4 : lancer `tests/run.sh`.** Attendu : `test_neoproto : OK`, code retour 0.
 - [ ] **Étape 5 : commit** « Protocole du Neo et outillage de tests ».
 
-### Tâche 2 : JSON
+### Task 2: JSON
 
 **Fichiers :**
 - Créer : `json.h`, `json.c`, `tests/test_json.c`
@@ -127,7 +127,7 @@ CHECK_STR(jb_take(&b), "{\"t\":\"\xC3\xA9\\\"\\u0001\",\"n\":[1,2]}");
 - [ ] **Étape 4 : lancer `tests/run.sh`.** Attendu : tous les tests OK.
 - [ ] **Étape 5 : commit** « Lecteur et écrivain JSON ».
 
-### Tâche 3 : modèle de configuration
+### Task 3: modèle de configuration
 
 **Fichiers :**
 - Créer : `model.h`, `model.c`, `tests/test_model.c`
@@ -199,7 +199,7 @@ CHECK(cfg_clear_plugin(&c, "ninjathune.dictee-claude") == 1);
 - [ ] **Étape 4 : lancer `tests/run.sh`.** Attendu : tous les tests OK.
 - [ ] **Étape 5 : commit** « Modèle de configuration et format config.json ».
 
-### Tâche 4 : manifeste de plugin
+### Task 4: manifeste de plugin
 
 **Fichiers :**
 - Créer : `pluginmf.h`, `pluginmf.c`, `tests/test_pluginmf.c`
@@ -240,7 +240,7 @@ CHECK(pl_state_from_output(&m.actions[0], big_no_newline, 65536) == -1);
 - [ ] **Étape 4 : lancer `tests/run.sh`.** Attendu : tous les tests OK.
 - [ ] **Étape 5 : commit** « Format des plugins ».
 
-### Tâche 5 : logique OBS
+### Task 5: logique OBS
 
 **Fichiers :**
 - Créer : `sha256.h` (`static inline`, FIPS 180-4), `b64.h` (`static inline`), `obsproto.h`, `obsproto.c`, `tests/test_obsproto.c`
@@ -288,7 +288,7 @@ obs_state_reset(&s); CHECK(!obs_is_lit(&s, OBS_RECORD, NULL) && !obs_is_lit(&s, 
 - [ ] **Étape 4 : lancer `tests/run.sh`.** Attendu : tous les tests OK.
 - [ ] **Étape 5 : commit** « Logique obs-websocket ».
 
-### Tâche 6 : messages de la fenêtre de réglage
+### Task 6: messages de la fenêtre de réglage
 
 **Fichiers :**
 - Créer : `uimsg.h`, `uimsg.c`, `tests/test_uimsg.c`
@@ -329,7 +329,7 @@ s = um_state_json(&c, cur, &x); CHECK(strstr(s,"\"t\":\"state\"") && strstr(s,"\
 - [ ] **Étape 4 : lancer `tests/run.sh`.** Attendu : tous les tests OK.
 - [ ] **Étape 5 : commit** « Messages de la fenêtre de réglage ».
 
-### Tâche 7 : CI Windows, fichiers et secrets
+### Task 7: CI Windows, fichiers et secrets
 
 **Fichiers :**
 - Créer : `config.h`, `config.c`, `winutil.h` (conversions UTF-8 et UTF-16), `tests/test_win.c`, `build.cmd`, `.github/workflows/release.yml`, `tools/check-mingw.sh`
@@ -368,7 +368,7 @@ CHECK(strcmp(w_to_u8(u8_to_w("Élite")), "Élite") == 0);
 - [ ] **Étape 5 : lancer `tools/check-mingw.sh` et `tests/run.sh`.** Attendu : aucune erreur. Pousser `dev`, puis suivre le run avec `gh run watch`. Attendu : `build.cmd` vert, `test_win : OK`.
 - [ ] **Étape 6 : commit** « Configuration sur disque, secrets et CI ».
 
-### Tâche 8 : rendu des touches et de l'Infobar
+### Task 8: rendu des touches et de l'Infobar
 
 **Fichiers :**
 - Créer : `render.h`, `render.c`. Compléter : `tests/test_win.c`
@@ -404,7 +404,7 @@ CHECK(icon_from_file(L"C:\\nexiste\\pas.png", &ic) != 0);
 - [ ] **Étape 4 : lancer `tools/check-mingw.sh`, pousser `dev` et suivre la CI.** Attendu : `test_win : OK`.
 - [ ] **Étape 5 : commit** « Rendu des touches et de l'Infobar ».
 
-### Tâche 9 : actions Ouvrir et Raccourci
+### Task 9: actions Ouvrir et Raccourci
 
 **Fichiers :**
 - Créer : `actions.h`, `actions.c`. Compléter : `tests/test_win.c`
@@ -429,7 +429,7 @@ CHECK(act_open("C:\\nexiste\\pas.exe") == -1);
 - [ ] **Étape 4 : `tools/check-mingw.sh`, pousser `dev`, CI.** Attendu : `test_win : OK`.
 - [ ] **Étape 5 : commit** « Actions Ouvrir une application et Raccourci ».
 
-### Tâche 10 : plugins sous Windows
+### Task 10: plugins sous Windows
 
 **Fichiers :**
 - Créer : `plugins.h`, `plugins.c`. Compléter : `tests/test_win.c`, plus `tests/fixtures/plug-ok/` (`plugin.json`, `imgs/a.png`, `imgs/b.png`, `run.cmd`)
@@ -474,7 +474,7 @@ CHECK(plugins_uninstall(dir, "test.ok") == 0 && plugins_find("test.ok") == NULL)
 - [ ] **Étape 4 : `tools/check-mingw.sh`, pousser `dev`, CI.** Attendu : `test_win : OK`.
 - [ ] **Étape 5 : commit** « Installation et exécution des plugins ».
 
-### Tâche 11 : liaison USB avec le Neo
+### Task 11: liaison USB avec le Neo
 
 **Fichiers :**
 - Créer : `neo.h`, `neo.c`
@@ -492,7 +492,7 @@ CHECK(plugins_uninstall(dir, "test.ok") == 0 && plugins_find("test.ok") == NULL)
 - [ ] **Étape 2 : lancer `tools/check-mingw.sh`, pousser `dev`, CI.** Attendu : compilation sans avertissement. Sans matériel ici, l'essai réel se fait à la tâche 16.
 - [ ] **Étape 3 : commit** « Liaison USB avec le Neo ».
 
-### Tâche 12 : client OBS
+### Task 12: client OBS
 
 **Fichiers :**
 - Créer : `obs.h`, `obs.c`
@@ -514,7 +514,7 @@ CHECK(plugins_uninstall(dir, "test.ok") == 0 && plugins_find("test.ok") == NULL)
 - [ ] **Étape 2 : `tools/check-mingw.sh`, pousser `dev`, CI.** Attendu : compilation sans avertissement. Essai réel avec OBS à la tâche 16.
 - [ ] **Étape 3 : commit** « Client OBS ».
 
-### Tâche 13 : page de réglage
+### Task 13: page de réglage
 
 **Fichiers :**
 - Créer : `ui/index.html`, `tools/fonts.py`, `tests/ui_test.py`
@@ -551,7 +551,7 @@ assert console_errors() == []
 - [ ] **Étape 7 : montrer la page à l'utilisateur** (artifact de prévisualisation, en pont simulé) et intégrer ses retours.
 - [ ] **Étape 8 : commit** « Page de réglage ».
 
-### Tâche 14 : hôte WebView2
+### Task 14: hôte WebView2
 
 **Fichiers :**
 - Créer : `ui.h`, `ui.c`
@@ -569,7 +569,7 @@ assert console_errors() == []
 - [ ] **Étape 2 : ajouter `ui.c` et `WebView2LoaderStatic.lib` à `build.cmd`, pousser `dev`, CI.** Attendu : compilation sans avertissement.
 - [ ] **Étape 3 : commit** « Hôte WebView2 de la fenêtre de réglage ».
 
-### Tâche 15 : l'application
+### Task 15: l'application
 
 **Fichiers :**
 - Créer : `DriverSD-Neo-Custom.c`, `DriverSD-Neo-Custom.rc`, `tools/icons.py`, `DriverSD-Neo-Custom.ico`, `tray-dark.ico`, `tray-light.ico`. Modifier : `build.cmd` (compilation de l'exe)
@@ -596,7 +596,7 @@ Comportements à relier, tous issus de la conception :
 - [ ] **Étape 3 : `tools/check-mingw.sh`, pousser `dev`, CI.** Attendu : exe produit, taille affichée, inférieure à 1 048 576 octets, tests verts.
 - [ ] **Étape 4 : commit** « Application DriverSD-Neo Custom ».
 
-### Tâche 16 : Dictée Claude, publication et essais réels
+### Task 16: Dictée Claude, publication et essais réels
 
 **Fichiers :**
 - Créer : `plugins/dictee-claude/plugin.json` (celui de la conception), `plugins/dictee-claude/claude-dictee.ps1` (copie inchangée), `plugins/dictee-claude/imgs/*.png` (images du plugin actuel), `README.md`, `index.html`, `banner.png`. Modifier : `release.yml` (zip du plugin publié)
