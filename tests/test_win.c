@@ -188,11 +188,11 @@ static void test_bar_layout(void)
     CHECK(n != n2 || memcmp(j, j2, n) != 0);
     free(j);
     free(j2);
-    /* points centres sur x = 124 */
+    /* points centres sur x = 124 : le point clair (page courante, au milieu des trois) est sur l'axe */
     it[BAR_NAME].y = 10; it[BAR_NAME].size = 10;
     it[BAR_DOTS].x = 124; it[BAR_DOTS].align = ALIGN_CENTER; it[BAR_DOTS].size = 8;
-    CHECK(render_bar_page("A", 0, 3, &it[BAR_NAME], &it[BAR_DOTS], RK_NOFLIP, &j, &n) == 0
-          && bright_cols(j, n, 26, 32, &lo, &hi) == 0 && lo < 124 && hi > 124 && lo > 90 && hi < 158);
+    CHECK(render_bar_page("A", 1, 3, &it[BAR_NAME], &it[BAR_DOTS], RK_NOFLIP, &j, &n) == 0
+          && bright_cols(j, n, 26, 32, &lo, &hi) == 0 && lo < 124 && hi > 124 && lo > 114 && hi < 134);
     free(j);
     /* nom tres long pose au bord droit : coupe, sans erreur */
     memset(longname, 'W', 200);
