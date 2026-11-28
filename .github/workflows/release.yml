@@ -1,0 +1,63 @@
+# Compile et teste DriverSD-Neo-Custom.exe sur un runner Windows a chaque poussee.
+# Depuis main seulement : publie une version (Releases) puis deplace le tag deploye.
+name: Release
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    concurrency:
+      group: build-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Récupérer le SDK WebView2
+        shell: cmd
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.3650.58 -OutputDirectory packages -NonInteractive
+
+      - name: Compiler et tester
+        shell: cmd
+        run: call build.cmd
+
+      - name: Vérifier la taille de l'exécutable
+        if: hashFiles('DriverSD-Neo-Custom.exe') != ''
+        shell: bash
+        run: |
+          SIZE=$(stat -c %s DriverSD-Neo-Custom.exe)
+          echo "DriverSD-Neo-Custom.exe : $SIZE octets"
+          if [ "$SIZE" -ge 1048576 ]; then
+            echo "DriverSD-Neo-Custom.exe dépasse 1 Mo" >&2
+            exit 1
+          fi
+
+      - name: Publier la version
+        if: github.ref == 'refs/heads/main' && hashFiles('DriverSD-Neo-Custom.exe') != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          FILES="DriverSD-Neo-Custom.exe"
+          if [ -f Dictee-Claude.zip ]; then FILES="$FILES Dictee-Claude.zip"; fi
+          # Relance du workflow : la version existe deja, on passe directement au tag deploye.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" $FILES \
+            --target "$GITHUB_SHA" \
+            --title "DriverSD-Neo Custom $TAG" \
+            --latest \
+            --notes "Exécutable autonome pour Windows 10 et 11 (64 bits), moins de 1 Mo, sans installation.
+
+          Prérequis : Stream Deck Neo, logiciel Elgato quitté et retiré du démarrage. Voir l'installation dans le README."
+
+      - name: Déplacer le tag deploye sur le commit publié
+        if: github.ref == 'refs/heads/main' && hashFiles('DriverSD-Neo-Custom.exe') != ''
+        shell: bash
+        run: |
+          git tag -f deploye "$GITHUB_SHA"
+          git push -f origin refs/tags/deploye
