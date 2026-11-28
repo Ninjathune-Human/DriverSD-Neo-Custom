@@ -129,6 +129,20 @@ def run(browser, touch):
     page.focus('.bar-it[data-item="time"]')
     page.keyboard.press("ArrowRight")
     check(last().get("x") == 125 and last().get("y") == 29, f"fleche droite : {last()}")
+    # le focus reste sur le reglage : deux fleches sur la taille donnent deux changements (relecture)
+    page.focus("#bar-size")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    check(last().get("size") == 38 and last().get("item") == "time", f"taille au clavier : {last()}")
+    # choisir l'element au clavier : le focus le choisit, les fleches et les reglages le suivent
+    page.focus('.bar-it[data-item="date"]')
+    check(page.locator("text=\u00c9l\u00e9ment \u00b7 Date").count() == 1, "le focus choisit la date")
+    page.keyboard.press("ArrowLeft")
+    check(last().get("item") == "date" and last().get("x") == 231, f"fleche sur la date : {last()}")
+    # zone de clic d'au moins 44 px autour d'un petit element
+    dx, dy = center('.bar-it[data-item="date"]')
+    hit = page.evaluate(f"(() => {{ const e = document.elementFromPoint({dx}, {dy - 20}); return e && e.closest('.bar-it') ? e.closest('.bar-it').dataset.item : null; }})()")
+    check(hit == "date", f"zone de clic de la date : {hit}")
     # mode Page : les points n'ont pas de police
     page.click('[data-bar="page"]')
     page.click('.bar-it[data-item="dots"]')
@@ -168,6 +182,26 @@ def run(browser, touch):
     check(last() == {"t": "key.swap", "from": [0, 1], "to": [1, 3]}, f"key.swap entre pages : {last()}")
     check(page.locator(".floating").count() == 0, "la vignette se cale puis disparait")
     page.click('.page-ind [data-page="0"]')
+    page.wait_for_timeout(100)
+    # deux glisser enchaines : le second commence pendant que le premier se cale (relecture)
+    n0 = len(sent())
+    ax, ay = center(".neo-key >> nth=2")
+    bx, by = center(".neo-key >> nth=6")
+    page.mouse.move(ax, ay)
+    page.mouse.down()
+    glide(ax, ay, bx, by, 5)
+    page.mouse.up()
+    cx, cy = center(".neo-key >> nth=3")
+    dx2, dy2 = center(".neo-key >> nth=7")
+    page.mouse.move(cx, cy)
+    page.mouse.down()
+    glide(cx, cy, dx2, dy2, 5)
+    page.mouse.up()
+    page.wait_for_timeout(500)
+    swaps = [m for m in sent()[n0:] if m.get("t") == "key.swap"]
+    check(swaps == [{"t": "key.swap", "from": [0, 2], "to": [0, 6]}, {"t": "key.swap", "from": [0, 3], "to": [0, 7]}],
+          f"deux glisser enchaines : {swaps}")
+    page.click('.page-ind [data-page="0"]')
 
     # glisser l'action d'un plug-in sur une touche
     page.click("[role=tab] >> text=Plug-ins")
@@ -183,6 +217,33 @@ def run(browser, touch):
                      "action": {"type": "plugin", "plugin": "ninjathune.dictee-claude", "action": "dicter"}},
           f"plug-in depose : {last()}")
     page.click("[role=tab] >> text=Touches")
+
+    # au doigt : vrais evenements tactiles (relecture)
+    if touch:
+        cdp = ctx.new_cdp_session(page)
+
+        def finger(x0, y0, x1, y1, pause=None):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x0, "y": y0}]})
+            for i in range(1, 11):
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [
+                    {"x": x0 + (x1 - x0) * i / 10, "y": y0 + (y1 - y0) * i / 10}]})
+                if pause and i == 10:
+                    page.wait_for_timeout(pause)
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.wait_for_timeout(400)
+
+        ax, ay = center(".neo-key >> nth=1")
+        bx, by = center(".neo-key >> nth=4")
+        finger(ax, ay, bx, by)
+        check(last() == {"t": "key.swap", "from": [0, 1], "to": [0, 4]}, f"echange au doigt : {last()}")
+        page.click(".neo-bar")
+        page.click('[data-bar="clock"]')
+        x0, y0 = center('.bar-it[data-item="date"]')
+        s = page.locator(".bar-stage").bounding_box()["width"] / 248
+        finger(x0, y0, x0 - 108 * s, y0)
+        check(last().get("t") == "bar.item" and last().get("item") == "date" and last().get("x") == 124,
+              f"Infobar au doigt : {last()}")
+        page.click("[role=tab] >> text=Touches")
 
     # pages : 3 + 7 = 10, le + disparait
     for _ in range(7):

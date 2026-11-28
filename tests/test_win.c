@@ -194,6 +194,32 @@ static void test_bar_layout(void)
     CHECK(render_bar_page("A", 1, 3, &it[BAR_NAME], &it[BAR_DOTS], RK_NOFLIP, &j, &n) == 0
           && bright_cols(j, n, 26, 32, &lo, &hi) == 0 && lo < 124 && hi > 124 && lo > 114 && hi < 134);
     free(j);
+    /* disposition par defaut : un nom long s'arrete avant les points, comme avant (relecture) */
+    {
+        bar_item d[BAR_ITEMS];
+        char nom[64];
+        cfg_bar_default(d);
+        memset(nom, 'W', 30);
+        nom[30] = 0;
+        CHECK(render_bar_page(nom, 0, 3, &d[BAR_NAME], &d[BAR_DOTS], RK_NOFLIP, &j, &n) == 0
+              && bright_cols(j, n, 14, 44, &lo, &hi) == 0 && lo <= 20);
+        free(j);
+        CHECK(render_bar_page(nom, 0, 3, &d[BAR_NAME], &d[BAR_DOTS], RK_NOFLIP, &j, &n) == 0);
+        {   /* rien de clair entre la fin du nom et les points (colonnes 192 a 200) */
+            unsigned char *px = NULL;
+            int w = 0, h = 0, x, y, clair = 0;
+            if (render_decode(j, n, &w, &h, &px) == 0) {
+                for (y = 14; y <= 44; y++)
+                    for (x = 192; x <= 200; x++) {
+                        const unsigned char *q = px + ((size_t)y * w + x) * 4;
+                        if ((q[0] + q[1] + q[2]) / 3 > 128) clair++;
+                    }
+                free(px);
+            }
+            CHECK(clair == 0);
+        }
+        free(j);
+    }
     /* nom tres long pose au bord droit : coupe, sans erreur */
     memset(longname, 'W', 200);
     longname[200] = 0;
