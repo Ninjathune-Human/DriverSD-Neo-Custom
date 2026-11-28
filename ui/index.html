@@ -200,7 +200,7 @@ h2 { margin: 2px 0 8px; font-size: 1.25rem; font-weight: 600; }
   position: absolute; border: 0; padding: 0; margin: 0; background: none; color: #EDEDEA; font: inherit;
   white-space: nowrap; line-height: normal; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent;
 }
-.bar-it::before { content: ""; position: absolute; inset: -6px; }
+.bar-it::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100% + 12px, 44px); height: max(100% + 12px, 44px); transform: translate(-50%, -50%); }
 .bar-it[data-item="date"] { color: #9A9A9E; }
 .bar-it.on { outline: 1px dashed var(--accent); outline-offset: 3px; }
 .bar-it:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
@@ -536,7 +536,14 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       inner = Array.from({ length: n }, (_, i) => `<i class="${i === page() ? "cur" : ""}" style="width:${d};height:${d};${i ? `margin-left:${d};` : ""}"></i>`).join("");
       return `<button type="button" class="bar-it bar-dots${on}" data-item="dots" aria-label="${label}" style="${esc(barStyle(id, it))}">${inner}</button>`;
     }
-    return `<button type="button" class="bar-it${on}" data-item="${id}" aria-label="${label}" style="${esc(barStyle(id, it))}">${esc(barText(id))}</button>`;
+    let clip = "";
+    if (id === "name") {   /* comme sur le Neo : le nom s'arrete 12 px avant les points places a sa droite */
+      const dt = S.bar.dots, n = S.pages.length, tot = (2 * n - 1) * dt.size;
+      const dl = dt.align === "center" ? dt.x - tot / 2 : dt.align === "right" ? dt.x - tot : dt.x;
+      if (n > 1 && it.align === "left" && dl > it.x && Math.abs(it.y - dt.y) <= (it.size + dt.size) / 2 && dl - 12 - it.x > 0)
+        clip = `display:block;max-width:${cq(dl - 12 - it.x)};overflow:hidden;text-overflow:ellipsis;`;
+    }
+    return `<button type="button" class="bar-it${on}" data-item="${id}" aria-label="${label}" style="${esc(barStyle(id, it))}"><span style="${esc(clip)}">${esc(barText(id))}</span></button>`;
   }
   function panelInfobar() {
     const r = (mode, title, sub) => `<button type="button" class="row" role="radio" aria-checked="${S.infobar === mode}" data-bar="${mode}"><span><b>${title}</b><small>${sub}</small></span></button>`;
@@ -592,10 +599,12 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     if (!force && key === panelKey) return;
     panelKey = key;
     const body = ui.tab === "infobar" ? panelInfobar() : ui.tab === "plugins" ? panelPlugins() : panelTouches();
-    const foc = document.activeElement && document.activeElement.closest && document.activeElement.closest(".bar-it");
+    const ae = document.activeElement, inPanel = ae && $("#panel").contains(ae);
+    const fsel = !inPanel ? null : ae.id ? "#" + ae.id : ae.dataset.item ? `.bar-it[data-item="${ae.dataset.item}"]`
+      : ae.dataset.align ? `[data-align="${ae.dataset.align}"]` : ae.dataset.bar ? `[data-bar="${ae.dataset.bar}"]` : null;
     $("#panel").innerHTML = tabs() + body;
     if (ui.capture) { const c = $("#f-capture"); if (c) c.focus(); }
-    if (foc) { const f = document.querySelector(`.bar-it[data-item="${foc.dataset.item}"]`); if (f) f.focus(); }
+    else if (fsel) { const f = document.querySelector(fsel); if (f) f.focus(); }
     if (bd.id && bd.moved) placeBar();
   }
 
@@ -790,7 +799,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   /* La vignette suit le pointeur ; survoler une pastille de page l'ouvre (SPRING_MS), puis on depose sur une touche. */
   const SPRING_MS = 500;
   const drag = { src: null, page: 0, k: -1, action: null, wasSel: false, x0: 0, y0: 0, dx: 0, dy: 0, lx: 0, ly: 0,
-                 float: null, target: null, pill: null, spring: 0, moved: false, id: null };
+                 float: null, target: null, pill: null, spring: 0, moved: false, id: null, seq: 0 };
   const keyEl = k => document.querySelector(`#main .neo-key[data-k="${k}"]`);
   function hit(x, y) {
     let key = null, pill = null;
@@ -802,7 +811,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     return { key, pill };
   }
   document.addEventListener("pointerdown", e => {
-    if (e.button > 0) return;
+    if (e.button > 0 || drag.src) return;
     const kb = e.target.closest("#main .neo-key");
     const pa = e.target.closest("#panel [data-plugin][data-action]");
     if (kb && !kb.classList.contains("empty"))
@@ -811,7 +820,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     else if (pa) Object.assign(drag, { src: "plugin", k: -1, wasSel: false,
         action: { type: "plugin", plugin: pa.dataset.plugin, action: pa.dataset.action } });
     else return;
-    Object.assign(drag, { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, float: null, target: null, pill: null, moved: false, id: e.pointerId });
+    Object.assign(drag, { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, float: null, target: null, pill: null, moved: false, id: e.pointerId, seq: drag.seq + 1 });
   });
   function lift() {
     let f;
@@ -884,7 +893,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   });
   function endDrag(e) {
     if (!drag.src || (e && e.pointerId !== drag.id)) return;
-    const src = drag.src, f = drag.float;
+    const src = drag.src, f = drag.float, from = [drag.page, drag.k], action = drag.action, wasSel = drag.wasSel, seq = drag.seq;
     clearTimeout(drag.spring);
     drag.src = null;
     if (!f) { drag.moved = false; return; }
@@ -900,16 +909,19 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     } else {
       f.style.opacity = "0";
     }
+    const tgtPage = page(), to = tgt ? +tgt.dataset.k : -1;
     setTimeout(() => {
       f.remove();
-      document.querySelectorAll("#main .ghost").forEach(x => x.classList.remove("ghost"));
-      if (tgt) {
-        const to = +tgt.dataset.k;
-        if (src === "plugin" || drag.wasSel) ui.sel = { type: "key", k: to };
-        if (src === "plugin") post({ t: "key.set", page: page(), key: to, action: drag.action });
-        else post({ t: "key.swap", from: [drag.page, drag.k], to: [page(), to] });
+      if (src === "key" && page() === from[0] && !(drag.src === "key" && drag.page === from[0] && drag.k === from[1])) {
+        const g = keyEl(from[1]);
+        if (g) g.classList.remove("ghost");
       }
-      setTimeout(() => { drag.moved = false; }, 0);
+      if (tgt) {
+        if (src === "plugin" || wasSel) ui.sel = { type: "key", k: to };
+        if (src === "plugin") post({ t: "key.set", page: tgtPage, key: to, action });
+        else post({ t: "key.swap", from, to: [tgtPage, to] });
+      }
+      setTimeout(() => { if (drag.seq === seq) drag.moved = false; }, 0);
     }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 190);
   }
   window.addEventListener("pointerup", endDrag);
@@ -965,6 +977,10 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   }
   window.addEventListener("pointerup", endBar);
   window.addEventListener("pointercancel", endBar);
+  document.addEventListener("focusin", e => {
+    const b = e.target.closest && e.target.closest(".bar-it");
+    if (b && ui.barSel !== b.dataset.item) { ui.barSel = b.dataset.item; renderPanel(true); }
+  });
   document.addEventListener("keydown", e => {
     const b = e.target.closest && e.target.closest(".bar-it");
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
