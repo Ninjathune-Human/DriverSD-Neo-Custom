@@ -138,6 +138,7 @@ main {
 .neo-key.sel, .neo-bar.sel { box-shadow: 0 0 0 3px var(--device), 0 0 0 5px var(--accent); }
 .neo-key.empty.sel { box-shadow: inset 0 0 0 1px var(--key-line), 0 0 0 3px var(--device), 0 0 0 5px var(--accent); }
 .neo-key.drop { box-shadow: 0 0 0 3px var(--device), 0 0 0 5px var(--accent); }
+.neo-key.aside { z-index: 1; }
 .neo-key.ghost { visibility: hidden; }
 .neo-key .t { max-width: calc(var(--k) - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .floating {
@@ -895,15 +896,15 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
   function mark(e) {
     const h = hit(e.clientX, e.clientY);
     if (h.key !== drag.target) {
-      if (drag.target) { drag.target.classList.remove("drop"); drag.target.style.transform = ""; }
+      if (drag.target) { drag.target.classList.remove("drop", "aside"); drag.target.style.transform = ""; }
       drag.target = h.key;
       if (drag.target) {
-        drag.target.classList.add("drop");
         const src = drag.src === "key" && page() === drag.page ? keyEl(drag.k) : null;
-        if (src) {   /* la touche visee s'ecarte vers la place liberee */
+        if (src) {   /* la touche visee part dans la place liberee : la sienne s'ouvre sous le pointeur */
           const a = homeRect(src), b = homeRect(drag.target);
-          drag.target.style.transform = `translate(${(a.left - b.left) * 0.35}px, ${(a.top - b.top) * 0.35}px)`;
-        }
+          drag.target.classList.add("aside");
+          drag.target.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`;
+        } else drag.target.classList.add("drop");   /* rien ne bouge (plug-in, autre page) : anneau */
       }
     }
     if (h.pill !== drag.pill) {
@@ -944,7 +945,11 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     const tgt = e && e.type === "pointerup" ? hit(drag.lx, drag.ly).key : null;   /* relu : la page a pu etre redessinee */
     const home = src === "key" && page() === drag.page ? keyEl(drag.k) : null;
     const dest = tgt || home, r = dest && homeRect(dest);
-    document.querySelectorAll("#main .drop").forEach(x => { x.classList.remove("drop"); x.style.transform = ""; });
+    /* la touche ecartee reste dans la place liberee jusqu'a l'etat renvoye par l'application */
+    const aside = tgt && tgt.classList.contains("aside") ? tgt : null;
+    document.querySelectorAll("#main .drop, #main .aside").forEach(x => {
+      if (x !== aside) { x.classList.remove("drop", "aside"); x.style.transform = ""; }
+    });
     f.classList.add("settle");
     if (dest) {
       f.style.left = r.left + "px";
@@ -957,7 +962,10 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       f.remove();
       if (src === "key" && page() === from[0] && !(drag.src === "key" && drag.page === from[0] && drag.k === from[1])) {
         const g = keyEl(from[1]);
-        if (g) g.classList.remove("ghost");
+        if (g && !aside) g.classList.remove("ghost");
+        else if (g) setTimeout(() => {   /* etat jamais revenu : tout remettre en place */
+          if (g.isConnected) { g.classList.remove("ghost"); aside.classList.remove("aside"); aside.style.transform = ""; }
+        }, 1000);
       }
       if (tgt) {
         if (src === "plugin" || wasSel) ui.sel = { type: "key", k: to };
