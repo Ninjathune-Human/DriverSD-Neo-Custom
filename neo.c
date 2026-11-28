@@ -22,15 +22,16 @@ static HANDLE g_rd = INVALID_HANDLE_VALUE, g_wr = INVALID_HANDLE_VALUE;
 static HANDLE g_thread, g_stop;
 static DWORD g_in_len, g_out_len, g_feat_len;
 static unsigned char *g_out;
+static volatile LONG g_gen;      /* numero de la session ouverte, joint aux messages d'etat */
 
-static DWORD WINAPI reader(LPVOID unused)
+static DWORD WINAPI reader(LPVOID param)
 {
     unsigned char *buf = (unsigned char *)calloc(1, g_in_len);
     unsigned char prev[NEO_KEYS + NEO_TOUCH], st[NEO_KEYS + NEO_TOUCH];
     OVERLAPPED ov;
     HANDLE ev = CreateEventW(NULL, TRUE, FALSE, NULL);
     int lost = 0, i;
-    (void)unused;
+    LPARAM gen = (LPARAM)(ULONG_PTR)param;
     memset(prev, 0, sizeof prev);
     if (!buf || !ev) lost = 1;
     while (!lost) {
@@ -57,13 +58,18 @@ static DWORD WINAPI reader(LPVOID unused)
     if (ev) CloseHandle(ev);
     free(buf);
     /* Neo debranche : la fenetre appellera neo_close. */
-    if (lost) PostMessageW(g_notify, WM_APP_NEO_STATE, 0, 0);
+    if (lost) PostMessageW(g_notify, WM_APP_NEO_STATE, 0, gen);
     return 0;
 }
 
 void neo_init(HWND notify)
 {
     g_notify = notify;
+}
+
+unsigned neo_session(void)
+{
+    return (unsigned)g_gen;
 }
 
 int neo_is_open(void)
@@ -128,9 +134,10 @@ static int try_open(const wchar_t *path)
         neo_build_reset(feat, sizeof feat);
         HidD_SetFeature(g_wr, feat, g_feat_len);
     }
-    g_thread = CreateThread(NULL, 0, reader, NULL, 0, NULL);
+    InterlockedIncrement(&g_gen);
+    g_thread = CreateThread(NULL, 0, reader, (LPVOID)(ULONG_PTR)g_gen, 0, NULL);
     if (!g_thread) { neo_close(); return -1; }
-    PostMessageW(g_notify, WM_APP_NEO_STATE, 1, 0);
+    PostMessageW(g_notify, WM_APP_NEO_STATE, 1, (LPARAM)g_gen);
     return 0;
 }
 
@@ -170,7 +177,7 @@ static int send_image(int target, const unsigned char *jpeg, size_t len)
         if (neo_build_image_report(g_out, g_out_len, target, jpeg, len, page) != 0) return -1;
         if (!WriteFile(g_wr, g_out, g_out_len, &done, NULL) || done != g_out_len) {
             neo_close();
-            PostMessageW(g_notify, WM_APP_NEO_STATE, 0, 0);
+            PostMessageW(g_notify, WM_APP_NEO_STATE, 0, (LPARAM)g_gen);
             return -1;
         }
     }

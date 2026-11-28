@@ -234,6 +234,10 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_SIZE:
         fit();
         return 0;
+    case WM_MOVE:
+    case WM_MOVING:                     /* listes deroulantes de la page a la bonne place apres un deplacement */
+        if (g_ctl) ICoreWebView2Controller_NotifyParentWindowPositionChanged(g_ctl);
+        break;
     case WM_GETMINMAXINFO: {
         UINT dpi = GetDpiForWindow(h);
         MINMAXINFO *mm = (MINMAXINFO *)lp;

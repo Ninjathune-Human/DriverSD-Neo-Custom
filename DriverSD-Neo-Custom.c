@@ -46,6 +46,7 @@
 #define DELAY_RESCAN_MS  500
 #define DELAY_OBS_MS     10000
 #define DELAY_ALERT_MS   1500
+#define MAX_RETRIES      5              /* nouvelles recherches apres une perte, sans branchement entre-temps */
 #define ICON_TRAY_DARK   2              /* Neo blanc : barre des taches sombre */
 #define ICON_TRAY_LIGHT  3              /* Neo fonce : barre des taches claire */
 #define RES_ACT_FIRST    201            /* icones d'action : ouvrir, raccourci, scene, enregistrement,
@@ -81,7 +82,7 @@ static deck_config g_cfg;
 static int         g_page;
 static obs_state   g_obs;
 static int         g_obs_timer;
-static int         g_removed, g_resumed, g_quitting;
+static int         g_removed, g_resumed, g_quitting, g_retries;
 static int         g_alert[PAGE_KEYS];
 static struct { unsigned short vk[4]; int count; } g_held[PAGE_KEYS];
 static struct { unsigned char *jpeg; size_t len; } g_sent[PAGE_KEYS + 1];   /* ce qu'affiche le Neo ; [8] : Infobar */
@@ -559,7 +560,7 @@ static int is_neo_path(const wchar_t *name)
 static const COMDLG_FILTERSPEC F_OPEN[] = {
     { L"Applications et raccourcis", L"*.exe;*.lnk;*.url" }, { L"Tous les fichiers", L"*.*" } };
 static const COMDLG_FILTERSPEC F_ICON[] = {
-    { L"Images", L"*.png;*.jpg;*.jpeg;*.ico;*.svg;*.bmp;*.gif" } };
+    { L"Images", L"*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif" } };
 static const COMDLG_FILTERSPEC F_JSON[] = { { L"Configuration", L"*.json" } };
 
 /* Chemin choisi (alloue), ou NULL. */
@@ -616,8 +617,13 @@ static void set_icon(int p, int k, const wchar_t *path)
     deck_key *key = &g_cfg.pages[p].keys[k];
     icon96 ic;
     char *b = NULL;
+    const wchar_t *ext = wcsrchr(path, L'.');
     if (key->kind == ACT_NONE) {
         ui_error("Choisis d'abord une action pour cette touche.");
+        return;
+    }
+    if (ext && _wcsicmp(ext, L".svg") == 0) {
+        ui_error("Les images SVG ne sont pas prises en charge : utilise un PNG, JPG ou ICO.");
         return;
     }
     if (icon_from_file(path, &ic) != 0 || icon_to_b64(&ic, &b) != 0) {
@@ -738,6 +744,12 @@ static void on_ui_msg(const char *json, wchar_t **files, int nfiles)
     case UM_IMPORT:
         PostMessageW(g_hwnd, WM_APP_DIALOG, (WPARAM)r.effect, MAKELPARAM((WORD)(short)r.page, (WORD)(short)r.key));
         break;
+    case UM_OPEN_TARGET: {             /* adresse ou chemin saisi : titre et icone proposes */
+        wchar_t *w = u8_to_w(r.text);
+        if (w) set_open(r.page, r.key, w);
+        free(w);
+        break;
+    }
     case UM_FILE_OPEN:
     case UM_FILE_ICON:
         if (nfiles < 1) ui_error("Aucun fichier re\xC3\xA7u.");
@@ -884,11 +896,16 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (lp && lstrcmpW((LPCWSTR)lp, L"ImmersiveColorSet") == 0) tray_update();
         return 0;
     case WM_APP_NEO_STATE:
+        if ((unsigned)lp != neo_session()) return 0;   /* message d'une session deja fermee */
         if (wp == 1) {
             if (neo_is_open()) neo_found();
-        } else {                        /* Neo perdu (lecture ou ecriture en echec) */
+        } else {                        /* Neo perdu (lecture ou ecriture en echec) : nouvelle recherche bornee */
             if (neo_is_open()) neo_shut();
             neo_lost();
+            if (g_retries < MAX_RETRIES) {
+                g_retries++;
+                SetTimer(hwnd, TIMER_RESCAN, DELAY_RESCAN_MS, NULL);
+            }
         }
         return 0;
     case WM_APP_NEO_INPUT:
@@ -969,6 +986,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             const DEV_BROADCAST_DEVICEINTERFACE_W *di = (const DEV_BROADCAST_DEVICEINTERFACE_W *)lp;
             if (di->dbcc_devicetype == DBT_DEVTYP_DEVICEINTERFACE && is_neo_path(di->dbcc_name)) {
                 if (wp == DBT_DEVICEREMOVECOMPLETE) g_removed = 1;
+                g_retries = 0;
                 SetTimer(hwnd, TIMER_RESCAN, DELAY_RESCAN_MS, NULL);
             }
         }
@@ -976,6 +994,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_POWERBROADCAST:
         if (wp == PBT_APMRESUMEAUTOMATIC) {
             g_resumed = 1;
+            g_retries = 0;
             SetTimer(hwnd, TIMER_RESCAN, DELAY_RESCAN_MS, NULL);
         }
         return TRUE;

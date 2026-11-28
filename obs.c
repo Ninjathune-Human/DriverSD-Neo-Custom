@@ -145,6 +145,10 @@ static int connect_obs(void)
     if (g_ses && whost) g_con = WinHttpConnect(g_ses, whost, (INTERNET_PORT)port, 0);
     free(whost);
     if (g_con) req_h = WinHttpOpenRequest(g_con, L"GET", L"/", NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
+    if (req_h) {   /* un service qui accepte sans repondre ne bloque pas plus de 2 s (la reception reste infinie) */
+        DWORD ms = 2000;
+        WinHttpSetOption(req_h, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, &ms, sizeof ms);
+    }
     if (req_h && WinHttpSetOption(req_h, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, NULL, 0)
         && WinHttpSendRequest(req_h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, NULL, 0, 0, 0)
         && WinHttpReceiveResponse(req_h, NULL))

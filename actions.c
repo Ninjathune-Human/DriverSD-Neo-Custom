@@ -20,7 +20,7 @@ static int is_url(const wchar_t *s)
 
 int act_open(const char *target)
 {
-    wchar_t *w;
+    wchar_t *w, *dir = NULL;
     SHELLEXECUTEINFOW sei;
     BOOL ok;
     if (!target || !*target) return -1;
@@ -30,10 +30,22 @@ int act_open(const char *target)
     memset(&sei, 0, sizeof sei);
     sei.cbSize = sizeof sei;
     sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-    sei.lpVerb = L"open";
-    sei.lpFile = w;
+    sei.lpFile = w;                       /* verbe par defaut du type de fichier */
     sei.nShow = SW_SHOWNORMAL;
+    if (!is_url(w)) {                     /* un exe demarre dans son dossier ; .lnk et .url ont le leur */
+        const wchar_t *ext = wcsrchr(w, L'.');
+        if (!ext || (_wcsicmp(ext, L".lnk") != 0 && _wcsicmp(ext, L".url") != 0)) {
+            wchar_t *cut;
+            dir = _wcsdup(w);
+            cut = dir ? wcsrchr(dir, L'\\') : NULL;
+            if (cut && cut > dir) {
+                cut[cut[-1] == L':' ? 1 : 0] = 0;   /* C:\jeu.exe -> C:\ */
+                sei.lpDirectory = dir;
+            }
+        }
+    }
     ok = ShellExecuteExW(&sei);
+    free(dir);
     free(w);
     return ok ? 0 : -1;
 }
