@@ -262,6 +262,28 @@ def run(browser, touch):
     page.click("[role=tab] >> text=Plug-ins")
     check(page.locator("text=Désinstaller").first.is_visible(), "Desinstaller visible")
 
+    # mise a jour : bouton dans l'en-tete, sans deplacer Configuration
+    check(page.locator("#update-btn").count() == 0, "pas de bouton sans mise a jour")
+    cfg_x = page.locator("#menu-btn").bounding_box()["x"]
+    page.evaluate("window.__recv(Object.assign(window.__mockState(), {update: '1.0.23'}))")
+    page.wait_for_selector("#update-btn")
+    check(page.locator("#update-btn").get_attribute("aria-label") == "Mettre \u00e0 jour vers v1.0.23", "libelle du bouton")
+    check(abs(page.locator("#menu-btn").bounding_box()["x"] - cfg_x) < 0.5, "Configuration reste en place")
+    page.click("#update-btn")
+    check(last() == {"t": "update.install"}, f"mise a jour : {last()}")
+    page.wait_for_timeout(50)   # la reponse du pont simule passe avant l'etat injecte
+    page.evaluate("window.__recv(Object.assign(window.__mockState(), {update: '1.0.23', updating: true}))")
+    check(page.locator('#update-btn[aria-busy="true"]').count() == 1, "bouton occupe")
+    w0 = page.locator("#update-btn").bounding_box()["width"]
+    n = len(sent())
+    page.click("#update-btn")
+    check(len(sent()) == n, "clic ignore pendant l'installation")
+    check(abs(page.locator("#update-btn").bounding_box()["width"] - w0) < 0.5, "largeur constante")
+    page.evaluate("window.__recv(window.__mockState())")
+    page.click("#menu-btn")
+    check(page.locator("#menu >> text=Version 1.0.22").count() == 1, "version dans le menu Configuration")
+    page.click("#menu-btn")
+
     # Neo absent
     page.evaluate("window.__recv(Object.assign({}, window.__mockState(), {connected:false}))")
     check(page.locator("text=Neo absent").is_visible(), "Neo absent affiche")
