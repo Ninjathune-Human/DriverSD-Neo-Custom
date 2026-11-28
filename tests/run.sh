@@ -13,4 +13,5 @@ done <<'EOF'
 test_neoproto
 test_json json.c
 test_model model.c json.c
+test_pluginmf pluginmf.c json.c model.c
 EOF
