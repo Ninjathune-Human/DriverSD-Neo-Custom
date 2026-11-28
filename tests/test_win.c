@@ -6,6 +6,8 @@
 #include "winutil.h"
 #include "model.h"
 #include "config.h"
+#include "render.h"
+#include "b64.h"
 
 static wchar_t dir[MAX_PATH];
 
@@ -92,10 +94,73 @@ static void test_config(void)
     cfg_free(&c);
 }
 
+/* ---------- rendu ---------- */
+
+static int decode_size(const unsigned char *j, size_t n, int *w, int *h)
+{
+    unsigned char *px = NULL;
+    int rc = render_decode(j, n, w, h, &px);
+    free(px);
+    return rc == 0;
+}
+
+/* Moyenne du rouge sur les lignes y0..y1 et les colonnes 24..71. */
+static int mean_red(const unsigned char *j, size_t n, int y0, int y1)
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, x, y;
+    long sum = 0, count = 0;
+    if (render_decode(j, n, &w, &h, &px) != 0) return -1;
+    for (y = y0; y <= y1 && y < h; y++)
+        for (x = 24; x < 72 && x < w; x++) { sum += px[(y * w + x) * 4 + 2]; count++; }
+    free(px);
+    return count ? (int)(sum / count) : -1;
+}
+
+static int opaque_pixels(const icon96 *ic)
+{
+    int i, n = 0;
+    for (i = 0; i < 96 * 96; i++) if (ic->px[i * 4 + 3] > 200) n++;
+    return n;
+}
+
+static void test_render(void)
+{
+    static icon96 rouge_haut, ic, ic2;
+    unsigned char *j = NULL;
+    size_t n = 0;
+    int w = 0, h = 0, i;
+    char *b = NULL;
+    SYSTEMTIME st;
+
+    CHECK(render_init() == 0);
+    for (i = 0; i < 96 * 48; i++) { rouge_haut.px[i * 4 + 2] = 255; rouge_haut.px[i * 4 + 3] = 255; }
+
+    CHECK(render_key(NULL, "\xC3\x89lite", 0, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 96 && h == 96);
+    free(j);
+    CHECK(render_key(&rouge_haut, NULL, 0, &j, &n) == 0 && mean_red(j, n, 60, 95) > 150 && mean_red(j, n, 0, 35) < 60);
+    free(j);
+    CHECK(render_key(&rouge_haut, NULL, RK_NOFLIP, &j, &n) == 0 && mean_red(j, n, 0, 35) > 150);
+    free(j);
+    CHECK(render_key(NULL, "x", RK_LIT_RED | RK_ALERT | RK_NOFLIP, &j, &n) == 0 && n > 0);
+    free(j);
+    CHECK(render_bar_page("Cr\xC3\xA9" "a", 2, 10, RK_NOFLIP, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 248 && h == 58);
+    free(j);
+    GetLocalTime(&st);
+    CHECK(render_bar_clock(&st, 0, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 248);
+    free(j);
+    CHECK(icon_from_file(L"C:\\Windows\\notepad.exe", &ic) == 0 && opaque_pixels(&ic) > 500);
+    CHECK(icon_to_b64(&ic, &b) == 0 && b != NULL && icon_from_b64(b, &ic2) == 0);
+    free(b);
+    CHECK(icon_from_file(L"C:\\nexiste\\pas.png", &ic) != 0);
+    CHECK(icon_from_b64("pas du base64 !", &ic) != 0);
+}
+
 int main(void)
 {
     make_dir();
     test_utf();
     test_config();
+    test_render();
     FIN("test_win");
 }
