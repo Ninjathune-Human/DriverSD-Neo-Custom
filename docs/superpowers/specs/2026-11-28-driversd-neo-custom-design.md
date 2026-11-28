@@ -1,6 +1,6 @@
 # DriverSD-Neo Custom : conception
 
-Date : 28/11/2026. Statut : en attente de validation par l'utilisateur.
+Date : 28/11/2026. Statut : validée par l'utilisateur.
 
 ## Intention
 
