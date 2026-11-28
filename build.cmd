@@ -40,6 +40,14 @@ if errorlevel 1 exit /b 1
 tests\bin\test_win.exe
 if errorlevel 1 exit /b 1
 
+rem Modules sans test automatique (materiel, reseau) : compilation seule
+for %%f in (neo.c obs.c) do (
+    if exist %%f (
+        cl %CFLAGS% /c %%f /Fo:tests\bin\
+        if errorlevel 1 exit /b 1
+    )
+)
+
 if not exist DriverSD-Neo-Custom.c goto :fin
 
 :fin
