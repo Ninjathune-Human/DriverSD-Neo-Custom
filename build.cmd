@@ -21,6 +21,7 @@ call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b 1
 
 :compile
+set "WV2=packages\Microsoft.Web.WebView2.1.0.3650.58\build\native"
 set "CFLAGS=/nologo /W4 /WX /utf-8 /I. /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE"
 if not exist tests\bin mkdir tests\bin
 
@@ -41,9 +42,9 @@ tests\bin\test_win.exe
 if errorlevel 1 exit /b 1
 
 rem Modules sans test automatique (materiel, reseau) : compilation seule
-for %%f in (neo.c obs.c) do (
+for %%f in (neo.c obs.c ui.c) do (
     if exist %%f (
-        cl %CFLAGS% /c %%f /Fo:tests\bin\
+        cl %CFLAGS% /I"%WV2%\include" /c %%f /Fo:tests\bin\
         if errorlevel 1 exit /b 1
     )
 )
