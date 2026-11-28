@@ -64,7 +64,7 @@ Quitter
   - l'alignement fixe de quel côté le texte s'allonge quand il change (09:33 devient 10:00).
 - **Plug-ins** : déposez le `.zip` d'un plugin ; une confirmation affiche son auteur et la commande qu'il lancera. Glissez ensuite une action du plugin sur une touche du Neo (ou cliquez-la pour la placer sur la touche choisie).
 
-**Pages** : jusqu'à 10. L'indicateur sous le Neo dessiné change de page et en ajoute (« + »). Le nom et la suppression de la page affichée sont au-dessus du Neo. Sur le Neo, les deux touches tactiles de part et d'autre de l'Infobar passent à la page précédente ou suivante, en boucle.
+**Pages** : jusqu'à 10. L'indicateur sous le Neo dessiné change de page et en ajoute (« + »). Le nom et la suppression de la page affichée sont au-dessus du Neo. Sur le Neo, les deux touches tactiles de part et d'autre de l'Infobar passent à la page précédente ou suivante, en boucle. Elles sont éclairées en blanc ; l'interrupteur « Éclairer les boutons de page », en bas de l'onglet Infobar, les éteint ou les rallume.
 
 **Configuration** (menu en haut à droite) : exporter toute la configuration dans un fichier `.json`, ou en importer une. Le mot de passe d'OBS n'est pas exporté.
 

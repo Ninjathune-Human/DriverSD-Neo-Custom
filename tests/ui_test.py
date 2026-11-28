@@ -103,6 +103,24 @@ def run(browser, touch):
     page.click("text=Horloge")
     check(last() == {"t": "bar.mode", "mode": "clock"}, f"bar.mode : {last()}")
 
+    # eclairage des boutons de page : interrupteur, allume par defaut
+    sw = page.locator('#touch-light[role="switch"]')
+    check(sw.count() == 1 and sw.is_visible(), "interrupteur d'eclairage visible")
+    check(sw.get_attribute("aria-checked") == "true", "eclairage allume par defaut")
+    sb = box("#touch-light")
+    check(sb is not None and sb["height"] >= 44, f"interrupteur : zone de clic >= 44 px ({sb})")
+    sw.click()
+    page.wait_for_timeout(60)
+    check(last() == {"t": "touch.light", "on": False}, f"touch.light eteint : {last()}")
+    check(page.locator("#touch-light").get_attribute("aria-checked") == "false", "interrupteur eteint apres le clic")
+    page.locator("#touch-light").focus()
+    page.keyboard.press("Space")
+    page.wait_for_timeout(60)
+    check(last() == {"t": "touch.light", "on": True}, f"touch.light au clavier : {last()}")
+    check(page.locator("#touch-light").get_attribute("aria-checked") == "true", "interrupteur rallume au clavier")
+    check(page.evaluate("document.activeElement && document.activeElement.id") == "touch-light",
+          "le focus reste sur l'interrupteur")
+
     # disposition : glisser l'heure pres du centre, l'aimant la cale a x = 124 et y = 29
     page.wait_for_selector('.bar-it[data-item="time"]')
     stage = page.locator(".bar-stage").bounding_box()

@@ -194,7 +194,15 @@ h2 { margin: 2px 0 8px; font-size: 1.25rem; font-weight: 600; }
 .pl-act .grip { width: 20px; height: 20px; flex: none; color: var(--text-3); }
 .card-head .btn[data-uninstall], #page-del { --btn-fg: var(--text-2); }   /* destructif mais secondaire */
 @media (prefers-reduced-motion: reduce) { .pl-key { transition: none; } .pl-act:hover .pl-key { translate: none; } }
-.row[aria-checked="true"] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.row[role="radio"][aria-checked="true"] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+/* Interrupteur : piste et pastille, accent quand il est allume */
+.sw-row > span:first-child { flex: 1; min-width: 0; }
+.sw { position: relative; width: 40px; height: 24px; flex: none; border-radius: 12px; background: var(--text-3); transition: background-color .15s; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: translate .15s var(--ease); }
+.sw-row[aria-checked="true"] > .sw { background: var(--accent); }
+.sw-row[aria-checked="true"] > .sw::after { translate: 16px 0; }
+.sw-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
 @media (hover: hover) { .row:hover { background: color-mix(in oklab, var(--surface-2), var(--text) 5%); } }
 .ico { width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--surface); display: flex; align-items: center; justify-content: center; }
 .ico svg { width: 20px; height: 20px; }
@@ -593,7 +601,9 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
         <input type="range" id="bar-size" min="${dots ? 4 : 10}" max="${dots ? 16 : 48}" value="${it.size}" aria-label="${dots ? "Diam\u00e8tre" : "Taille"} en pixels">
         <span class="muted" id="bar-size-v">${it.size} px</span></span></label>
       <div class="stack"><span class="lbl">Aligner</span><div class="seg three">${aligns}</div></div>
-      <p class="muted foot">Les deux touches tactiles, de chaque c\u00f4t\u00e9 de l'Infobar, passent d'une page \u00e0 l'autre.</p>`;
+      <div class="foot"><button type="button" class="row sw-row" id="touch-light" role="switch" aria-checked="${S.touchLight !== false}">
+        <span><b>\u00c9clairer les boutons de page</b><small>Les deux touches tactiles, de chaque c\u00f4t\u00e9 de l'Infobar, passent d'une page \u00e0 l'autre.</small></span>
+        <span class="sw" aria-hidden="true"></span></button></div>`;
   }
 
   /* Envoie l'element modifie ; l'apercu suit tout de suite, l'etat de l'exe confirme. */
@@ -624,7 +634,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     if (!S) return;
     const k = ui.sel && ui.sel.type === "key" ? keyAt(ui.sel.k) : null;
     const key = JSON.stringify([ui.tab, ui.sel, ui.draft, ui.obsOp, ui.capture, ui.lists, ui.listsError, ui.connOpen, k,
-      S.infobar, S.plugins, S.obs, S.pages.map(p => p.name), S.page, S.bar, S.fonts, ui.barSel]);
+      S.infobar, S.plugins, S.obs, S.pages.map(p => p.name), S.page, S.bar, S.fonts, ui.barSel, S.touchLight]);
     if (!force && key === panelKey) return;
     panelKey = key;
     const body = ui.tab === "infobar" ? panelInfobar() : ui.tab === "plugins" ? panelPlugins() : panelTouches();
@@ -704,6 +714,11 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
     if (tab) { ui.tab = tab.dataset.tab; ui.capture = false; return renderPanel(true); }
     const bar = t.closest("[data-bar]");
     if (bar) return post({ t: "bar.mode", mode: bar.dataset.bar });
+    if (t.closest("#touch-light")) {   /* l'apercu suit tout de suite, l'etat de l'exe confirme */
+      S.touchLight = S.touchLight === false;
+      renderPanel();
+      return post({ t: "touch.light", on: S.touchLight });
+    }
     const al = t.closest("[data-align]");
     if (al) return postBar(ui.barSel, { align: al.dataset.align });
     const un = t.closest("[data-uninstall]");
@@ -1056,7 +1071,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       obs: { host: "127.0.0.1", port: 4455, hasPassword: false, connected: false },
       bar: { time: { x: 16, y: 29, size: 30, align: "left", font: "Segoe UI" }, date: { x: 232, y: 29, size: 14, align: "right", font: "Segoe UI" },
              name: { x: 16, y: 29, size: 22, align: "left", font: "Segoe UI" }, dots: { x: 232, y: 29, size: 6, align: "right" } },
-      version: "1.0.22", update: null, updating: false,
+      version: "1.0.22", update: null, updating: false, touchLight: true,
       fonts: ["Segoe UI", "Bahnschrift", "Calibri", "Corbel", "Arial", "Verdana", "Trebuchet MS", "Georgia", "Cambria", "Consolas"] };
   }
   let M = null;
@@ -1077,6 +1092,7 @@ dialog code { display: block; padding: 10px 12px; border-radius: 10px; backgroun
       case "key.title": P[m.page].keys[m.key].title = m.title; return send();
       case "open.target": P[m.page].keys[m.key] = { title: "", action: { type: "open", target: m.target }, img: null }; return send();
       case "bar.mode": M.infobar = m.mode; return send();
+      case "touch.light": M.touchLight = !!m.on; return send();
       case "update.install": M.updating = true; return send();
       case "bar.item": { const it = { x: m.x, y: m.y, size: m.size, align: m.align }; if (m.font) it.font = m.font; M.bar[m.item] = it; return send(); }
       case "obs.lists": return setTimeout(() => onMessage({ t: "obs.lists", scenes: ["Jeu", "Pause", "Discussion"], inputs: ["Micro", "Son du bureau"] }), 0);
