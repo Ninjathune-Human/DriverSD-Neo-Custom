@@ -58,7 +58,10 @@ Quitter
   - *Dossier* : va à une autre page.
   - Titre et icône se changent pour chaque touche ; déposez une image PNG, JPG ou ICO sur l'aperçu. « Vider la touche » est toujours visible.
   - Glissez une touche sur une autre pour les échanger. Pour la ranger sur une autre page, survolez le numéro de cette page pendant le glisser : elle s'ouvre, puis déposez la touche.
-- **Infobar** : nom de la page (avec un point par page) ou horloge.
+- **Infobar** : nom de la page (avec un point par page) ou horloge (heure et date). L'aperçu sous ce choix se manipule :
+  - glissez un élément pour le placer : il se cale sur les bords, le centre et le milieu ; les flèches du clavier le décalent d'un pixel ;
+  - pour l'élément choisi, réglez la police (Segoe UI, Bahnschrift, Calibri, Corbel, Arial, Verdana, Trebuchet MS, Georgia, Cambria ou Consolas), la taille (10 à 48 px, ou le diamètre des points, 4 à 16 px) et l'alignement ;
+  - l'alignement fixe de quel côté le texte s'allonge quand il change (09:33 devient 10:00).
 - **Plug-ins** : déposez le `.zip` d'un plugin ; une confirmation affiche son auteur et la commande qu'il lancera. Glissez ensuite une action du plugin sur une touche du Neo (ou cliquez-la pour la placer sur la touche choisie).
 
 **Pages** : jusqu'à 10. L'indicateur sous le Neo dessiné change de page et en ajoute (« + »). Le nom et la suppression de la page affichée sont au-dessus du Neo. Sur le Neo, les deux touches tactiles de part et d'autre de l'Infobar passent à la page précédente ou suivante, en boucle.
