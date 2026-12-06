@@ -408,6 +408,37 @@ void jb_bool(jbuf *b, int v) { before_value(b); puts_(b, v ? "true" : "false"); 
 void jb_null(jbuf *b) { before_value(b); puts_(b, "null"); }
 void jb_raw(jbuf *b, const char *json) { before_value(b); puts_(b, json ? json : "null"); }
 
+void jb_value(jbuf *b, const jval *v)
+{
+    size_t i;
+    if (!v) { jb_null(b); return; }
+    switch (v->t) {
+    case J_BOOL: jb_bool(b, v->b); break;
+    case J_NUM:
+        /* entiers exacts (dates en ms) sans notation scientifique */
+        if (v->num == (double)(long long)v->num && v->num > -1e15 && v->num < 1e15)
+            jb_int(b, (long long)v->num);
+        else
+            jb_num(b, v->num);
+        break;
+    case J_STR: jb_str(b, v->str ? v->str : ""); break;
+    case J_ARR:
+        jb_arr_begin(b);
+        for (i = 0; i < v->n; i++) jb_value(b, v->items[i]);
+        jb_arr_end(b);
+        break;
+    case J_OBJ:
+        jb_obj_begin(b);
+        for (i = 0; i < v->n; i++) {
+            jb_key(b, v->keys[i]);
+            jb_value(b, v->items[i]);
+        }
+        jb_obj_end(b);
+        break;
+    default: jb_null(b); break;
+    }
+}
+
 char *jb_take(jbuf *b)
 {
     char *s;

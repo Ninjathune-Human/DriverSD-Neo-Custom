@@ -5,3 +5,4 @@ test_pluginmf pluginmf.c json.c model.c
 test_obsproto obsproto.c json.c model.c
 test_uimsg uimsg.c json.c model.c
 test_update update.c json.c
+test_usage usage.c json.c
