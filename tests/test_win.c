@@ -198,6 +198,21 @@ static int max_tint(const unsigned char *j, size_t n)
     return m;
 }
 
+/* Nombre de pixels clairs (lumiere > 100) dans le rectangle x0..x1, y0..y1 (bornes comprises), -1 si illisible. */
+static int bright_count(const unsigned char *j, size_t n, int x0, int y0, int x1, int y1)
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, x, y, c = 0;
+    if (render_decode(j, n, &w, &h, &px) != 0) return -1;
+    for (y = y0; y <= y1 && y < h; y++)
+        for (x = x0; x <= x1 && x < w; x++) {
+            const unsigned char *p = px + ((size_t)y * w + x) * 4;
+            if ((p[0] + p[1] + p[2]) / 3 > 100) c++;
+        }
+    free(px);
+    return c;
+}
+
 /* Touche Consommation Claude : jauge en arc (depart en bas a gauche, sens horaire), couleur du niveau. */
 static void test_usage_key(void)
 {
@@ -205,8 +220,16 @@ static void test_usage_key(void)
     size_t n = 0;
     int w = 0, h = 0, tint = -1;
     int y70[3] = { -1, -1, -1 }, t70[3] = { -1, -1, -1 }, v30[3] = { -1, -1, -1 }, r100[3] = { -1, -1, -1 };
+    int num = -1, gap = -1, lab = -1, bas = -1, tiret = -1, msg = -1;
     CHECK(render_usage(70, "5 H", "18:30", RK_NOFLIP, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 96 && h == 96);
-    if (j) { pixel_at(j, n, 25, 67, y70); pixel_at(j, n, 71, 67, t70); }
+    if (j) {
+        pixel_at(j, n, 25, 67, y70);
+        pixel_at(j, n, 71, 67, t70);
+        num = bright_count(j, n, 30, 34, 66, 54);   /* pourcentage dans l'arc */
+        gap = bright_count(j, n, 36, 56, 60, 63);   /* rien entre le pourcentage et le libelle */
+        lab = bright_count(j, n, 36, 64, 60, 74);   /* libelle */
+        bas = bright_count(j, n, 20, 80, 76, 93);   /* heure de reinitialisation */
+    }
     free(j); j = NULL;
     CHECK(render_usage(30, "5 H", "18:30", RK_NOFLIP, &j, &n) == 0);
     if (j) pixel_at(j, n, 25, 67, v30);
@@ -215,13 +238,20 @@ static void test_usage_key(void)
     if (j) pixel_at(j, n, 71, 67, r100);
     free(j); j = NULL;
     CHECK(render_usage_msg("7 J", "Hors ligne", NULL, RK_NOFLIP, &j, &n) == 0);
-    if (j) tint = max_tint(j, n);
+    if (j) {
+        tint = max_tint(j, n);
+        tiret = bright_count(j, n, 36, 40, 60, 52);
+        msg = bright_count(j, n, 20, 80, 76, 93);
+    }
     free(j); j = NULL;
     printf("%sjauge : 70 %% depart (25,67) = %d,%d,%d ; piste (71,67) = %d,%d,%d ; 30 %% depart = %d,%d,%d ; "
-           "150 %% fin (71,67) = %d,%d,%d ; message, ecart max entre canaux = %d\n",
+           "150 %% fin (71,67) = %d,%d,%d ; message, ecart max entre canaux = %d ; pixels clairs : nombre %d, "
+           "ecart %d, libelle %d, bas %d, tiret %d, message %d\n",
            getenv("GITHUB_ACTIONS") ? "::notice::" : "", y70[0], y70[1], y70[2], t70[0], t70[1], t70[2],
-           v30[0], v30[1], v30[2], r100[0], r100[1], r100[2], tint);
+           v30[0], v30[1], v30[2], r100[0], r100[1], r100[2], tint, num, gap, lab, bas, tiret, msg);
     fflush(stdout);
+    CHECK(num > 30 && gap == 0 && lab > 5 && bas > 10);                                       /* textes places */
+    CHECK(tiret > 3 && msg > 10);
     CHECK(y70[0] > 180 && y70[1] > 160 && y70[2] >= 0 && y70[2] < 110);                       /* jaune */
     CHECK(t70[0] >= 15 && t70[0] <= 90 && abs(t70[0] - t70[1]) < 20 && abs(t70[1] - t70[2]) < 20); /* gris fonce */
     CHECK(v30[1] > 150 && v30[1] > v30[0] + 60);                                              /* vert */
