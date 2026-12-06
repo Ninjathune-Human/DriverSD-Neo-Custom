@@ -166,7 +166,7 @@ static void test_reset_text(void)
 static void test_errors(void)
 {
     const char *a, *b;
-    us_error_lines(US_E_CREDS, &a, &b);   CHECK_STR(a, "Claude Code"); CHECK_STR(b, "non connect\xC3\xA9");
+    us_error_lines(US_E_CREDS, &a, &b);   CHECK_STR(a, "Non connect\xC3\xA9"); CHECK_STR(b, "");
     us_error_lines(US_E_EXPIRED, &a, &b); CHECK_STR(a, "Session");     CHECK_STR(b, "expir\xC3\xA9" "e");
     us_error_lines(US_E_OFFLINE, &a, &b); CHECK_STR(a, "Hors ligne");  CHECK_STR(b, "");
     us_error_lines(US_E_RATE, &a, &b);    CHECK_STR(a, "API satur\xC3\xA9" "e"); CHECK_STR(b, "");

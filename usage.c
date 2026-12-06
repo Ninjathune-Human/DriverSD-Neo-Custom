@@ -225,7 +225,7 @@ void us_reset_text(int window, int wday, int hour, int minute, char out[24])
 void us_error_lines(int err, const char **l1, const char **l2)
 {
     switch (err) {
-    case US_E_CREDS:   *l1 = "Claude Code"; *l2 = "non connecté"; break;
+    case US_E_CREDS:   *l1 = "Non connecté"; *l2 = ""; break;
     case US_E_EXPIRED: *l1 = "Session"; *l2 = "expirée"; break;
     case US_E_OFFLINE: *l1 = "Hors ligne"; *l2 = ""; break;
     case US_E_RATE:    *l1 = "API saturée"; *l2 = ""; break;

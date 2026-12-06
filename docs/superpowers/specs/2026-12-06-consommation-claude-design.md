@@ -12,7 +12,7 @@ Ninjathune veut surveiller sur le Neo ce que montre la page Utilisation de l'app
 - La touche montre une jauge en arc (270°), le pourcentage, le libellé `5 H` ou `7 J`, et en bas l'heure de réinitialisation (`18:30` pour la session, `mer. 11:00` pour la semaine).
 - Couleurs : vert sous 70 %, jaune à partir de 70 %, orange à partir de 90 %, rouge à 100 %.
 - Mise à jour toutes les 2 minutes, seulement quand le Neo est connecté et qu'une touche Consommation Claude est sur la page affichée. Un appui sur la touche force la mise à jour. Une seule requête sert toutes les touches.
-- En cas de problème, la touche remplace la jauge par un message : « Claude Code / non connecté », « Session / expirée », « Hors ligne », « API saturée », « Erreur API », « Données / absentes ». Une erreur n'efface pas des valeurs réussies de moins de 30 minutes.
+- En cas de problème, la touche remplace la jauge par un message : « Non connecté », « Session / expirée », « Hors ligne », « API saturée », « Erreur API », « Données / absentes ». Une erreur n'efface pas des valeurs réussies de moins de 30 minutes.
 - Avant la première réponse, la touche montre un tiret à la place du pourcentage.
 
 ## Données
