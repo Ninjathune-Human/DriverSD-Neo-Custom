@@ -14,6 +14,7 @@
 #include "plugins.h"
 #include "obs.h"
 #include "updater.h"
+#include "claude.h"
 #include <shlobj.h>
 #include <bcrypt.h>
 
@@ -806,6 +807,44 @@ static void test_claim_run(void)
     RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\DriverSD-Neo-Custom-Test");
 }
 
+/* Connexion Claude Code : reecriture sure du fichier d'identifiants, chemin du fichier. */
+static void test_claude_creds(void)
+{
+    wchar_t dir[MAX_PATH], path[MAX_PATH], pattern[MAX_PATH], bad[MAX_PATH], cp[MAX_PATH];
+    const char *ancien = "{\"claudeAiOauth\":{\"accessToken\":\"A\"}}";
+    const char *neuf = "{\"claudeAiOauth\":{\"accessToken\":\"B\"},\"autre\":1}";
+    char *got;
+    size_t n = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE f;
+    int autres = 0;
+    GetTempPathW(MAX_PATH, dir);
+    wcscat(dir, L"sdneo-claude-test");
+    CreateDirectoryW(dir, NULL);
+    swprintf(path, MAX_PATH, L"%ls\\.credentials.json", dir);
+    file_write(path, ancien, strlen(ancien));
+    CHECK(claude_write_creds(path, neuf) == 0);
+    got = file_read(path, &n);
+    CHECK(got && n == strlen(neuf) && memcmp(got, neuf, n) == 0);
+    free(got);
+    swprintf(pattern, MAX_PATH, L"%ls\\*", dir);              /* aucun fichier temporaire ne reste */
+    f = FindFirstFileW(pattern, &fd);
+    if (f != INVALID_HANDLE_VALUE) {
+        do {
+            if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..") && wcscmp(fd.cFileName, L".credentials.json"))
+                autres++;
+        } while (FindNextFileW(f, &fd));
+        FindClose(f);
+    }
+    CHECK(autres == 0);
+    swprintf(bad, MAX_PATH, L"%ls\\inexistant\\.credentials.json", dir);
+    CHECK(claude_write_creds(bad, neuf) == -1);
+    DeleteFileW(path);
+    RemoveDirectoryW(dir);
+    CHECK(claude_creds_path(cp, MAX_PATH) == 0);
+    CHECK(wcslen(cp) > 26 && wcscmp(cp + wcslen(cp) - 26, L"\\.claude\\.credentials.json") == 0);
+}
+
 int main(void)
 {
     make_dir();
@@ -819,6 +858,7 @@ int main(void)
     test_updater();
     test_claim_run();
     test_check_async();
+    test_claude_creds();
     obs_shutdown();
     WSACleanup();
     FIN("test_win");
