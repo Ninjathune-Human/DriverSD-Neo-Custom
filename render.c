@@ -403,6 +403,20 @@ int render_key(const icon96 *icon, const char *title, int flags, unsigned char *
     return rc;
 }
 
+/* Provisoire : touche noire, le dessin de la jauge arrive au commit suivant. */
+int render_usage(double pct, const char *label, const char *reset, int flags, unsigned char **jpeg, size_t *len)
+{
+    (void)pct; (void)label; (void)reset;
+    return render_key(NULL, NULL, flags, jpeg, len);
+}
+
+int render_usage_msg(const char *label, const char *line1, const char *line2, int flags,
+                     unsigned char **jpeg, size_t *len)
+{
+    (void)label; (void)line1; (void)line2;
+    return render_key(NULL, NULL, flags, jpeg, len);
+}
+
 /* Texte d'un element de l'Infobar : x selon l'alignement, centre vertical sur y (cellule ascent + descent).
    maxw > 0 : largeur au-dela de laquelle le texte finit par des points de suspension. */
 static void bar_text(surface *s, const wchar_t *t, const bar_item *it, int weight, COLORREF c, int maxw)

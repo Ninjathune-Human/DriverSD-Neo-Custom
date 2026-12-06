@@ -17,6 +17,23 @@
 #include <shlobj.h>
 #include <bcrypt.h>
 
+/* En CI (GitHub Actions), chaque echec devient aussi une annotation, lisible sans jeton. */
+static void ci_error(int line, const char *what)
+{
+    if (getenv("GITHUB_ACTIONS")) printf("::error::test_win.c:%d : %s\n", line, what);
+    fflush(stdout);
+}
+
+#undef CHECK
+#define CHECK(cond) do { if (!(cond)) { \
+    printf("ECHEC %s:%d : %s\n", __FILE__, __LINE__, #cond); echecs++; ci_error(__LINE__, #cond); } } while (0)
+
+#undef CHECK_STR
+#define CHECK_STR(a, b) do { const char *ca_ = (a), *cb_ = (b); \
+    if (!ca_ || !cb_ || strcmp(ca_, cb_) != 0) { \
+        printf("ECHEC %s:%d : %s == %s (\"%s\" / \"%s\")\n", __FILE__, __LINE__, #a, #b, \
+               ca_ ? ca_ : "(null)", cb_ ? cb_ : "(null)"); echecs++; ci_error(__LINE__, #a " == " #b); } } while (0)
+
 static wchar_t dir[MAX_PATH];
 
 static int exists(const wchar_t *name)
@@ -152,6 +169,73 @@ static int bright_cols(const unsigned char *j, size_t n, int y0, int y1, int *mi
     return *maxx >= 0 ? 0 : -1;
 }
 
+/* Couleur du pixel (x, y) d'une image encodee, en R, G, B ; 0 si lue. */
+static int pixel_at(const unsigned char *j, size_t n, int x, int y, int rgb[3])
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, rc = -1;
+    if (render_decode(j, n, &w, &h, &px) == 0 && x < w && y < h) {
+        const unsigned char *p = px + ((size_t)y * w + x) * 4;
+        rgb[0] = p[2]; rgb[1] = p[1]; rgb[2] = p[0];
+        rc = 0;
+    }
+    free(px);
+    return rc;
+}
+
+/* Plus grand ecart entre canaux (|R - G| ou |G - B|) sur toute l'image, -1 si illisible. */
+static int max_tint(const unsigned char *j, size_t n)
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, i, m = 0;
+    if (render_decode(j, n, &w, &h, &px) != 0) return -1;
+    for (i = 0; i < w * h; i++) {
+        int b = px[i * 4], g = px[i * 4 + 1], r = px[i * 4 + 2];
+        if (abs(r - g) > m) m = abs(r - g);
+        if (abs(g - b) > m) m = abs(g - b);
+    }
+    free(px);
+    return m;
+}
+
+/* Touche Consommation Claude : jauge en arc (depart en bas a gauche, sens horaire), couleur du niveau. */
+static void test_usage_key(void)
+{
+    unsigned char *j = NULL;
+    size_t n = 0;
+    int w = 0, h = 0, tint = -1;
+    int y70[3] = { -1, -1, -1 }, t70[3] = { -1, -1, -1 }, v30[3] = { -1, -1, -1 }, r100[3] = { -1, -1, -1 };
+    CHECK(render_usage(70, "5 H", "18:30", RK_NOFLIP, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 96 && h == 96);
+    if (j) { pixel_at(j, n, 25, 67, y70); pixel_at(j, n, 71, 67, t70); }
+    free(j); j = NULL;
+    CHECK(render_usage(30, "5 H", "18:30", RK_NOFLIP, &j, &n) == 0);
+    if (j) pixel_at(j, n, 25, 67, v30);
+    free(j); j = NULL;
+    CHECK(render_usage(150, "7 J", "mer. 11:00", RK_NOFLIP, &j, &n) == 0);   /* borne a 100 : arc complet, rouge */
+    if (j) pixel_at(j, n, 71, 67, r100);
+    free(j); j = NULL;
+    CHECK(render_usage_msg("7 J", "Hors ligne", NULL, RK_NOFLIP, &j, &n) == 0);
+    if (j) tint = max_tint(j, n);
+    free(j); j = NULL;
+    printf("%sjauge : 70 %% depart (25,67) = %d,%d,%d ; piste (71,67) = %d,%d,%d ; 30 %% depart = %d,%d,%d ; "
+           "150 %% fin (71,67) = %d,%d,%d ; message, ecart max entre canaux = %d\n",
+           getenv("GITHUB_ACTIONS") ? "::notice::" : "", y70[0], y70[1], y70[2], t70[0], t70[1], t70[2],
+           v30[0], v30[1], v30[2], r100[0], r100[1], r100[2], tint);
+    fflush(stdout);
+    CHECK(y70[0] > 180 && y70[1] > 160 && y70[2] >= 0 && y70[2] < 110);                       /* jaune */
+    CHECK(t70[0] >= 15 && t70[0] <= 90 && abs(t70[0] - t70[1]) < 20 && abs(t70[1] - t70[2]) < 20); /* gris fonce */
+    CHECK(v30[1] > 150 && v30[1] > v30[0] + 60);                                              /* vert */
+    CHECK(r100[0] > 200 && r100[1] >= 0 && r100[1] < 120);                                    /* rouge */
+    CHECK(tint >= 0 && tint < 40);                                                            /* rien de colore */
+    /* textes absents, deux lignes, alerte : une image quand meme */
+    CHECK(render_usage(-3, NULL, NULL, RK_ALERT, &j, &n) == 0 && n > 0);
+    free(j); j = NULL;
+    CHECK(render_usage_msg("5 H", "Claude Code", "non connect\xC3\xA9", 0, &j, &n) == 0 && n > 0);
+    free(j); j = NULL;
+    CHECK(render_usage_msg(NULL, NULL, NULL, 0, &j, &n) == 0 && n > 0);
+    free(j);
+}
+
 /* Disposition de l'Infobar : l'element est dessine a son ancrage, dans sa police. */
 static void test_bar_layout(void)
 {
@@ -263,6 +347,7 @@ static void test_render(void)
     CHECK(icon_from_file(L"C:\\nexiste\\pas.png", &ic) != 0);
     CHECK(icon_from_b64("pas du base64 !", &ic) != 0);
     test_bar_layout();
+    test_usage_key();
 }
 
 /* ---------- actions ---------- */
