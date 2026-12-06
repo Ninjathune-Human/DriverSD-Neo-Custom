@@ -15,6 +15,8 @@
 #define NET_MS     15000
 #define SOON_MS    60000.0            /* jeton qui expire dans moins de 60 s : renouveler */
 #define REFUSED_MS (15 * 60 * 1000.0) /* apres un refus, pas de nouvel essai avant 15 min */
+#define WRITE_TRIES 5                 /* fichier tenu par un autre programme : nouvel essai toutes les 200 ms */
+#define DRY_RESP   "{\"access_token\":\"x\",\"refresh_token\":\"y\",\"expires_in\":3600}"
 
 static volatile LONG g_busy, g_stop;
 static HANDLE g_thread;
@@ -140,7 +142,8 @@ static int renew(const wchar_t *path, us_creds *c)
     size_t n = 0, rlen = 0;
     char *txt = file_read(path, &n), *body, *resp = NULL, *nt;
     us_creds f;
-    int status = 0, rc;
+    int status = 0, rc, i;
+    DWORD attr;
     if (!txt || us_parse_creds(txt, n, &f) != 0) {
         free(txt);
         return US_E_CREDS;
@@ -151,6 +154,17 @@ static int renew(const wchar_t *path, us_creds *c)
         return US_E_NONE;
     }
     if ((g_refused_ms > 0 && now - g_refused_ms < REFUSED_MS) || !f.refresh[0]) {
+        free(txt);
+        return US_E_EXPIRED;
+    }
+    /* Le serveur remplace le jeton de renouvellement : ne le demander que si le fichier pourra etre
+       reecrit, sinon Claude Code perdrait sa connexion. */
+    attr = GetFileAttributesW(path);
+    nt = us_apply_refresh(txt, n, DRY_RESP, strlen(DRY_RESP), now);
+    rc = nt != NULL;
+    if (nt) SecureZeroMemory(nt, strlen(nt));
+    free(nt);
+    if (!rc || attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_READONLY)) {
         free(txt);
         return US_E_EXPIRED;
     }
@@ -177,12 +191,13 @@ static int renew(const wchar_t *path, us_creds *c)
     SecureZeroMemory(resp, rlen);
     free(resp);
     free(txt);
-    if (!nt || us_parse_creds(nt, strlen(nt), &f) != 0) {
-        free(nt);
-        return US_E_EXPIRED;
-    }
-    claude_write_creds(path, nt);           /* meme si l'ecriture echoue, le nouveau jeton sert cette fois */
+    if (!nt) return US_E_EXPIRED;
+    /* enregistrer d'abord, meme si le jeton depasse nos tampons : il sert aussi a Claude Code */
+    for (i = 0; claude_write_creds(path, nt) != 0 && i < WRITE_TRIES; i++) Sleep(200);
+    rc = us_parse_creds(nt, strlen(nt), &f);
+    SecureZeroMemory(nt, strlen(nt));
     free(nt);
+    if (rc != 0) return US_E_CREDS;
     *c = f;
     return US_E_NONE;
 }
@@ -207,9 +222,13 @@ static int run(claude_result *r)
         e = g_https(L"GET", USAGE_URL, hdr, NULL, 0, &body, &blen, &status);
         SecureZeroMemory(hdr, sizeof hdr);
         if (e != 0) return US_E_OFFLINE;
-        if (status == 401 && attempt == 0) {
+        if (status == 401) {
             free(body);
             body = NULL;
+            if (attempt == 1) {             /* refuse meme apres renouvellement : pas d'autre essai avant 15 min */
+                g_refused_ms = now_ms();
+                return US_E_EXPIRED;
+            }
             if ((e = renew(path, &c)) != US_E_NONE) return e;
             continue;
         }
