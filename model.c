@@ -161,6 +161,14 @@ int cfg_parse_action(deck_key *k, const jval *a, int page_count)
         k->kind = ACT_PLUGIN;
         return 0;
     }
+    if (strcmp(type, "claude") == 0) {
+        const char *w = json_str(json_get(a, "window"), "");
+        if (strcmp(w, "session") == 0) k->claude = 0;
+        else if (strcmp(w, "week") == 0) k->claude = 1;
+        else return -1;
+        k->kind = ACT_CLAUDE;
+        return 0;
+    }
     return -1;
 }
 
@@ -243,6 +251,9 @@ void cfg_write_action(jbuf *b, const deck_key *k)
     case ACT_PLUGIN:
         jb_str(b, "plugin"); jb_key(b, "plugin"); jb_str(b, k->plugin);
         jb_key(b, "action"); jb_str(b, k->action);
+        break;
+    case ACT_CLAUDE:
+        jb_str(b, "claude"); jb_key(b, "window"); jb_str(b, k->claude ? "week" : "session");
         break;
     default:
         jb_str(b, "none");

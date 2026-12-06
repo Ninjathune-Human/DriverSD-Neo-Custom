@@ -8,7 +8,7 @@
 #define MAX_PAGES 10
 #define PAGE_KEYS 8
 
-typedef enum { ACT_NONE, ACT_OPEN, ACT_HOTKEY, ACT_OBS, ACT_FOLDER, ACT_PLUGIN } act_kind;
+typedef enum { ACT_NONE, ACT_OPEN, ACT_HOTKEY, ACT_OBS, ACT_FOLDER, ACT_PLUGIN, ACT_CLAUDE } act_kind;
 typedef enum { OBS_SCENE, OBS_RECORD, OBS_STREAM, OBS_MUTE } obs_op;
 typedef enum { BAR_PAGE, BAR_CLOCK } bar_mode;
 
@@ -40,6 +40,7 @@ typedef struct {
     int folder;               /* ACT_FOLDER : index de page */
     char plugin[128];         /* ACT_PLUGIN */
     char action[64];
+    int claude;               /* ACT_CLAUDE : 0 = session 5 h, 1 = semaine 7 j */
 } deck_key;
 
 typedef struct {
