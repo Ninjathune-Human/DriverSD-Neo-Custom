@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "usage.h"
 #include "winutil.h"
 #include "b64.h"
 
@@ -370,6 +371,23 @@ static void blend_icon(surface *s, const icon96 *icon, int size, int ox, int oy)
 #define C_DIM  RGB(0x55, 0x55, 0x5A)
 #define C_GREY RGB(0x9A, 0x9A, 0x9E)
 
+/* Bordure allumee et alerte par-dessus une touche 96 x 96. */
+static void key_marks(surface *s, int flags)
+{
+    if (flags & (RK_LIT_RED | RK_LIT_BLUE)) {
+        COLORREF c = flags & RK_LIT_RED ? C_RED : C_BLUE;
+        fill_rect(s, 0, 0, 96, 4, c);
+        fill_rect(s, 0, 92, 96, 96, c);
+        fill_rect(s, 0, 4, 4, 92, c);
+        fill_rect(s, 92, 4, 96, 92, c);
+    }
+    if (flags & RK_ALERT) {
+        RECT r = { 20, 20, 76, 76 };
+        disc(s, 48, 48, 28, C_RED);
+        text(s, L"!", 40, FW_BOLD, RGB(255, 255, 255), r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+}
+
 int render_key(const icon96 *icon, const char *title, int flags, unsigned char **jpeg, size_t *len)
 {
     surface s;
@@ -384,18 +402,7 @@ int render_key(const icon96 *icon, const char *title, int flags, unsigned char *
             RECT r = { 4, 72, 92, 92 };
             utext(&s, title, 13, FW_SEMIBOLD, C_TEXT, r, DT_CENTER | DT_SINGLELINE | DT_BOTTOM | DT_END_ELLIPSIS);
         }
-        if (flags & (RK_LIT_RED | RK_LIT_BLUE)) {
-            COLORREF c = flags & RK_LIT_RED ? C_RED : C_BLUE;
-            fill_rect(&s, 0, 0, 96, 4, c);
-            fill_rect(&s, 0, 92, 96, 96, c);
-            fill_rect(&s, 0, 4, 4, 92, c);
-            fill_rect(&s, 92, 4, 96, 92, c);
-        }
-        if (flags & RK_ALERT) {
-            RECT r = { 20, 20, 76, 76 };
-            disc(&s, 48, 48, 28, C_RED);
-            text(&s, L"!", 40, FW_BOLD, RGB(255, 255, 255), r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        }
+        key_marks(&s, flags);
         opaque(&s);
         rc = encode_jpeg(s.px, 96, 96, !(flags & RK_NOFLIP), jpeg, len);
         surf_close(&s);
@@ -403,18 +410,159 @@ int render_key(const icon96 *icon, const char *title, int flags, unsigned char *
     return rc;
 }
 
-/* Provisoire : touche noire, le dessin de la jauge arrive au commit suivant. */
+/* ---------- consommation Claude : jauge en arc ---------- */
+
+/* Dessin du plugin Elgato (144 px) a l'echelle 2/3, trace 3 fois plus grand puis reduit (lissage).
+   Coordonnees a l'echelle 96 ; les y des textes sont des lignes de base. */
+#define UK       3                       /* sur-echantillonnage */
+#define UK_CX    48                      /* centre de l'arc */
+#define UK_CY    44
+#define UK_R     32                      /* rayon */
+#define UK_W     7                       /* epaisseur du trait */
+#define UK_PTS   (270 * 2 + 2)           /* un point par demi-degre */
+#define UK_PI    3.14159265358979323846
+#define C_TRACK  RGB(0x26, 0x26, 0x26)
+#define C_LABEL  RGB(0x8E, 0x8E, 0x93)
+#define C_LINE   RGB(0xF5, 0xF5, 0xF7)
+
+static COLORREF level_color(double pct)
+{
+    static const COLORREF c[4] = { RGB(0x30, 0xD1, 0x58), RGB(0xFF, 0xD6, 0x0A), RGB(0xFF, 0x9F, 0x0A),
+                                   RGB(0xFF, 0x45, 0x3A) };
+    int l = us_level(pct);
+    return c[l < 0 || l > 3 ? 0 : l];
+}
+
+/* Arc de sweep degres (0 a 270) parti de 135 degres (en bas a gauche), sens horaire a l'ecran,
+   trait epais a bouts ronds. */
+static void gauge_arc(surface *s, double sweep, COLORREF c)
+{
+    POINT pt[UK_PTS];
+    LOGBRUSH lb;
+    HPEN pen, old;
+    int i, n;
+    if (!(sweep > 0)) return;
+    if (sweep > 270) sweep = 270;
+    n = (int)(sweep * 2) + 2;
+    if (n > UK_PTS) n = UK_PTS;
+    for (i = 0; i < n; i++) {
+        double a = (135.0 + sweep * i / (n - 1)) * UK_PI / 180.0;
+        pt[i].x = (LONG)floor(UK * (UK_CX + UK_R * cos(a)));
+        pt[i].y = (LONG)floor(UK * (UK_CY + UK_R * sin(a)));
+    }
+    memset(&lb, 0, sizeof lb);
+    lb.lbStyle = BS_SOLID;
+    lb.lbColor = c;
+    pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND | PS_JOIN_ROUND, UK * UK_W, &lb, 0, NULL);
+    if (!pen) return;
+    old = (HPEN)SelectObject(s->dc, pen);
+    Polyline(s->dc, pt, n);
+    GdiFlush();
+    SelectObject(s->dc, old);
+    DeleteObject(pen);
+}
+
+static HFONT ui_font(int px, int weight)
+{
+    return CreateFontW(-px, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+}
+
+/* Texte pose sur la ligne de base y, centre sur cx ; t2 (facultatif) le suit en taille px2.
+   extra : espace ajoute entre les lettres. */
+static void base_text(surface *s, int cx, int y, const wchar_t *t, int px, const wchar_t *t2, int px2,
+                      int weight, int extra, COLORREF c)
+{
+    HFONT f1, f2 = NULL, old;
+    SIZE a = { 0, 0 }, b = { 0, 0 };
+    int n1, n2 = 0, x;
+    if (!t || !*t) return;
+    n1 = (int)wcslen(t);
+    f1 = ui_font(px, weight);
+    old = (HFONT)SelectObject(s->dc, f1);
+    GdiFlush();
+    SetBkMode(s->dc, TRANSPARENT);
+    SetTextColor(s->dc, c);
+    SetTextAlign(s->dc, TA_BASELINE | TA_LEFT | TA_NOUPDATECP);
+    SetTextCharacterExtra(s->dc, extra);
+    GetTextExtentPoint32W(s->dc, t, n1, &a);
+    if (t2 && *t2) {
+        n2 = (int)wcslen(t2);
+        f2 = ui_font(px2, weight);
+        SelectObject(s->dc, f2);
+        GetTextExtentPoint32W(s->dc, t2, n2, &b);
+    }
+    x = cx - (a.cx + b.cx - extra) / 2;   /* l'espace apres la derniere lettre ne compte pas */
+    SelectObject(s->dc, f1);
+    TextOutW(s->dc, x, y, t, n1);
+    if (f2) {
+        SelectObject(s->dc, f2);
+        TextOutW(s->dc, x + a.cx, y, t2, n2);
+    }
+    GdiFlush();
+    SetTextCharacterExtra(s->dc, 0);
+    SetTextAlign(s->dc, TA_TOP | TA_LEFT | TA_NOUPDATECP);
+    SelectObject(s->dc, old);
+    DeleteObject(f1);
+    if (f2) DeleteObject(f2);
+}
+
+/* Jauge (has_pct) ou tiret, libelle, puis une ou deux lignes en bas. */
+static int usage_key(double pct, int has_pct, const char *label, const char *l1, const char *l2,
+                     int flags, unsigned char **jpeg, size_t *len)
+{
+    surface big, s;
+    int rc = -1;
+    *jpeg = NULL;
+    if (!wic) return -1;
+    if (!(pct >= 0)) pct = 0;   /* NaN aussi */
+    if (pct > 100) pct = 100;
+    memset(&s, 0, sizeof s);
+    if (surf_open(&big, 96 * UK, 96 * UK) == 0) {
+        wchar_t *wl = u8_to_w(label), *w1 = u8_to_w(l1), *w2 = u8_to_w(l2);
+        int cx = UK * UK_CX;
+        gauge_arc(&big, 270, C_TRACK);
+        if (has_pct) {
+            COLORREF c = level_color(pct);
+            wchar_t num[8];
+            swprintf(num, 8, L"%d", (int)floor(pct + 0.5));
+            gauge_arc(&big, 270 * pct / 100, c);
+            base_text(&big, cx, UK * 53, num, UK * 24, L"%", UK * 11, FW_SEMIBOLD, 0, c);
+        } else {
+            base_text(&big, cx, UK * 53, L"\x2013", UK * 20, NULL, 0, FW_SEMIBOLD, 0, C_LABEL);
+        }
+        base_text(&big, cx, UK * 73, wl, UK * 9, NULL, 0, FW_SEMIBOLD, UK, C_LABEL);
+        if (w1 && *w1 && w2 && *w2) {
+            base_text(&big, cx, UK * 84, w1, UK * 9, NULL, 0, FW_NORMAL, 0, C_LINE);
+            base_text(&big, cx, UK * 94, w2, UK * 9, NULL, 0, FW_NORMAL, 0, C_LINE);
+        } else {
+            base_text(&big, cx, UK * 90, w1 && *w1 ? w1 : w2, UK * 11, NULL, 0, FW_NORMAL, 0, C_LINE);
+        }
+        free(wl);
+        free(w1);
+        free(w2);
+        GdiFlush();
+        opaque(&big);
+        if (surf_open(&s, 96, 96) == 0 && scale_bgra(big.px, big.w, big.h, s.px, 96, 96) == 0) {
+            key_marks(&s, flags);
+            opaque(&s);
+            rc = encode_jpeg(s.px, 96, 96, !(flags & RK_NOFLIP), jpeg, len);
+        }
+        surf_close(&s);
+    }
+    surf_close(&big);
+    return rc;
+}
+
 int render_usage(double pct, const char *label, const char *reset, int flags, unsigned char **jpeg, size_t *len)
 {
-    (void)pct; (void)label; (void)reset;
-    return render_key(NULL, NULL, flags, jpeg, len);
+    return usage_key(pct, 1, label, reset, NULL, flags, jpeg, len);
 }
 
 int render_usage_msg(const char *label, const char *line1, const char *line2, int flags,
                      unsigned char **jpeg, size_t *len)
 {
-    (void)label; (void)line1; (void)line2;
-    return render_key(NULL, NULL, flags, jpeg, len);
+    return usage_key(0, 0, label, line1, line2, flags, jpeg, len);
 }
 
 /* Texte d'un element de l'Infobar : x selon l'alignement, centre vertical sur y (cellule ascent + descent).
