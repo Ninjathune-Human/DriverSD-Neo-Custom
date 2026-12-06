@@ -416,10 +416,12 @@ void jb_value(jbuf *b, const jval *v)
     case J_BOOL: jb_bool(b, v->b); break;
     case J_NUM:
         /* entiers exacts (dates en ms) sans notation scientifique */
-        if (v->num == (double)(long long)v->num && v->num > -1e15 && v->num < 1e15)
+        if (v->num > -1e15 && v->num < 1e15 && v->num == (double)(long long)v->num)
             jb_int(b, (long long)v->num);
-        else
+        else if (v->num - v->num == 0.0)
             jb_num(b, v->num);
+        else
+            jb_null(b); /* inf ou nan : jamais ecrit tel quel (JSON invalide) */
         break;
     case J_STR: jb_str(b, v->str ? v->str : ""); break;
     case J_ARR:

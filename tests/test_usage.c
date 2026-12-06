@@ -139,6 +139,10 @@ static void test_apply_refresh(void)
     CHECK(us_apply_refresh(S(CREDS), S("{\"expires_in\":60}"), 0.0) == NULL);
     CHECK(us_apply_refresh(S(CREDS), S("{\"access_token\":\"A\"}"), 0.0) == NULL);
     CHECK(us_apply_refresh(S(CREDS), S("zzz"), 0.0) == NULL);
+    CHECK(us_apply_refresh(S(CREDS), S("{\"access_token\":\"A\",\"expires_in\":0}"), 0.0) == NULL);
+    CHECK(us_apply_refresh(S(CREDS), S("{\"access_token\":\"A\",\"expires_in\":-5}"), 0.0) == NULL);
+    CHECK(us_apply_refresh(S(CREDS), S("{\"access_token\":\"A\",\"expires_in\":1e300}"), 0.0) == NULL);
+    CHECK(us_apply_refresh(S(CREDS), S("{\"access_token\":\"A\",\"expires_in\":1e999}"), 0.0) == NULL);
     CHECK(us_apply_refresh(S("{\"autre\":1}"), S(resp), 0.0) == NULL);
 }
 

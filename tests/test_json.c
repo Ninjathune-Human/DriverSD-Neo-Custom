@@ -131,6 +131,32 @@ static void test_value_copy(void)
     jb_free(&b);
 }
 
+static void test_value_nonfinite(void)
+{
+    const char *src = "[1e999,-1e999,1e30,9223372036854775808]";
+    jval *v = json_parse(src, strlen(src));
+    jbuf b;
+    char *out;
+    jval *w;
+    CHECK(v != NULL);
+    jb_init(&b);
+    jb_value(&b, v);
+    out = jb_take(&b);
+    CHECK(out != NULL);
+    if (out) {
+        CHECK(strstr(out, "inf") == NULL && strstr(out, "nan") == NULL);
+        w = json_parse(out, strlen(out));
+        CHECK(w != NULL && json_len(w) == 4);
+        CHECK(json_type(json_at(w, 0)) == J_NULL);
+        CHECK(json_type(json_at(w, 1)) == J_NULL);
+        CHECK(json_num(json_at(w, 2), 0) == 1e30);
+        json_free(w);
+        free(out);
+    }
+    json_free(v);
+    jb_free(&b);
+}
+
 int main(void)
 {
     test_parse_values();
@@ -138,5 +164,6 @@ int main(void)
     test_parse_errors();
     test_write();
     test_value_copy();
+    test_value_nonfinite();
     FIN("test_json");
 }

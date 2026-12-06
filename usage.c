@@ -171,6 +171,8 @@ char *us_apply_refresh(const char *creds, size_t len, const char *resp, size_t r
     ei = json_get(rv, "expires_in");
     rt = json_get(rv, "refresh_token");
     if (!at || json_type(at) != J_STR || !*json_str(at, "") || !ei || json_type(ei) != J_NUM) goto fin;
+    /* duree finie, > 0 et raisonnable (borne ~31 ans) : evite tout cast indefini */
+    if (!(json_num(ei, 0) > 0.0 && json_num(ei, 0) <= 1e9)) goto fin;
     new_rt = rt && json_type(rt) == J_STR ? json_str(rt, "") : "";
     cv = json_parse(creds, len);
     if (!cv || json_type(cv) != J_OBJ) goto fin;
