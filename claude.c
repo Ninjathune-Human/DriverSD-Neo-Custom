@@ -92,6 +92,17 @@ out:
     return rc;
 }
 
+static claude_https_fn g_https = https;
+static wchar_t g_test_path[MAX_PATH];
+
+void claude_test_hooks(claude_https_fn fn, const wchar_t *creds_path)
+{
+    g_https = fn ? fn : https;
+    g_test_path[0] = 0;
+    if (creds_path) swprintf(g_test_path, MAX_PATH, L"%ls", creds_path);
+    g_refused_ms = 0;
+}
+
 int claude_creds_path(wchar_t *out, size_t cap)
 {
     PWSTR home = NULL;
@@ -144,7 +155,7 @@ static int renew(const wchar_t *path, us_creds *c)
         return US_E_EXPIRED;
     }
     body = us_refresh_body(f.refresh);
-    rc = body ? https(L"POST", TOKEN_URL, L"Content-Type: application/json\r\n", body, (DWORD)strlen(body),
+    rc = body ? g_https(L"POST", TOKEN_URL, L"Content-Type: application/json\r\n", body, (DWORD)strlen(body),
                       &resp, &rlen, &status)
               : -1;
     if (body) SecureZeroMemory(body, strlen(body));
@@ -184,7 +195,8 @@ static int run(claude_result *r)
     char *txt, *body = NULL;
     int e, attempt, status = 0;
     memset(&c, 0, sizeof c);
-    if (claude_creds_path(path, MAX_PATH) != 0) return US_E_CREDS;
+    if (g_test_path[0]) swprintf(path, MAX_PATH, L"%ls", g_test_path);
+    else if (claude_creds_path(path, MAX_PATH) != 0) return US_E_CREDS;
     txt = file_read(path, &n);
     e = txt ? us_parse_creds(txt, n, &c) : -1;
     free(txt);
@@ -192,7 +204,7 @@ static int run(claude_result *r)
     if (c.expires_ms > 0 && c.expires_ms - now_ms() < SOON_MS && (e = renew(path, &c)) != US_E_NONE) return e;
     for (attempt = 0; attempt < 2; attempt++) {
         swprintf(hdr, 2200, L"Authorization: Bearer %hs\r\nanthropic-beta: oauth-2025-04-20\r\n", c.access);
-        e = https(L"GET", USAGE_URL, hdr, NULL, 0, &body, &blen, &status);
+        e = g_https(L"GET", USAGE_URL, hdr, NULL, 0, &body, &blen, &status);
         SecureZeroMemory(hdr, sizeof hdr);
         if (e != 0) return US_E_OFFLINE;
         if (status == 401 && attempt == 0) {

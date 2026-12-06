@@ -24,4 +24,10 @@ int claude_write_creds(const wchar_t *path, const char *text);
 /* %USERPROFILE%\.claude\.credentials.json ; 0 ou -1. */
 int claude_creds_path(wchar_t *out, size_t cap);
 
+/* Pour les tests : echange HTTPS (corps rendu par malloc) et chemin des identifiants remplaces ;
+   NULL rend les valeurs normales. Remet aussi a zero l'heure du dernier refus. */
+typedef int (*claude_https_fn)(const wchar_t *method, const char *url, const wchar_t *headers, const char *body,
+                               DWORD blen, char **out, size_t *olen, int *status);
+void claude_test_hooks(claude_https_fn fn, const wchar_t *creds_path);
+
 #endif

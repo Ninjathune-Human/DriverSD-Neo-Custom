@@ -845,6 +845,120 @@ static void test_claude_creds(void)
     CHECK(wcslen(cp) > 26 && wcscmp(cp + wcslen(cp) - 26, L"\\.claude\\.credentials.json") == 0);
 }
 
+/* Serveur simule : l'API d'usage refuse toujours (401), le renouvellement est accepte. */
+static volatile LONG g_posts;
+static const char *g_post_resp;
+static wchar_t g_fake_path[MAX_PATH];
+static int g_fake_lock;
+static HANDLE g_lock;
+
+static DWORD WINAPI unlock_later(LPVOID p)
+{
+    (void)p;
+    Sleep(300);
+    CloseHandle(g_lock);
+    return 0;
+}
+
+static int fake_https(const wchar_t *method, const char *url, const wchar_t *headers, const char *body, DWORD blen,
+                      char **out, size_t *olen, int *status)
+{
+    const char *r = "{}";
+    (void)url; (void)headers; (void)body; (void)blen;
+    *status = 401;
+    if (wcscmp(method, L"POST") == 0) {
+        InterlockedIncrement(&g_posts);
+        r = g_post_resp;
+        *status = 200;
+        if (g_fake_lock) {              /* un autre programme tient le fichier un instant */
+            g_lock = CreateFileW(g_fake_path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+            CloseHandle(CreateThread(NULL, 0, unlock_later, NULL, 0, NULL));
+        }
+    }
+    *olen = strlen(r);
+    *out = _strdup(r);
+    return 0;
+}
+
+/* Une lecture complete ; le resultat en 10 s au plus, sinon -2. */
+static int fetch_sync(HWND w)
+{
+    DWORD t0 = GetTickCount();
+    MSG m;
+    int err;
+    while (claude_fetch(w) == 1) Sleep(10);
+    while (GetTickCount() - t0 < 10000) {
+        if (PeekMessageW(&m, w, WM_APP_CLAUDE_DONE, WM_APP_CLAUDE_DONE, PM_REMOVE)) {
+            err = ((claude_result *)m.lParam)->err;
+            free((void *)m.lParam);
+            return err;
+        }
+        Sleep(5);
+    }
+    return -2;
+}
+
+static void test_claude_renew(void)
+{
+    static char resp_long[2400];
+    char tok[2101], *got;
+    const char *loin = "{\"claudeAiOauth\":{\"accessToken\":\"old\",\"refreshToken\":\"r1\",\"expiresAt\":99999999999999},\"autre\":1}";
+    const char *perime = "{\"claudeAiOauth\":{\"accessToken\":\"old\",\"refreshToken\":\"r1\",\"expiresAt\":1000},\"autre\":1}";
+    wchar_t tdir[MAX_PATH];
+    size_t n = 0;
+    HWND w = CreateWindowExW(0, L"STATIC", NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
+    CHECK(w != NULL);
+    GetTempPathW(MAX_PATH, tdir);
+    wcscat(tdir, L"sdneo-renew-test");
+    CreateDirectoryW(tdir, NULL);
+    swprintf(g_fake_path, MAX_PATH, L"%ls\\.credentials.json", tdir);
+    g_post_resp = "{\"access_token\":\"new\",\"refresh_token\":\"r2\",\"expires_in\":3600}";
+
+    /* 401 qui persiste apres un renouvellement reussi : un seul renouvellement, pas un toutes les 2 min */
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, loin, strlen(loin));
+    g_posts = 0;
+    CHECK(fetch_sync(w) == US_E_EXPIRED);
+    CHECK(fetch_sync(w) == US_E_EXPIRED);
+    CHECK(g_posts == 1);
+
+    /* fichier en lecture seule : pas de renouvellement, le nouveau jeton serait perdu */
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, perime, strlen(perime));
+    SetFileAttributesW(g_fake_path, FILE_ATTRIBUTE_READONLY);
+    g_posts = 0;
+    CHECK(fetch_sync(w) == US_E_EXPIRED);
+    CHECK(g_posts == 0);
+    SetFileAttributesW(g_fake_path, FILE_ATTRIBUTE_NORMAL);
+
+    /* fichier tenu un instant par un autre programme : l'ecriture est retentee */
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, perime, strlen(perime));
+    g_fake_lock = 1;
+    fetch_sync(w);
+    g_fake_lock = 0;
+    got = file_read(g_fake_path, &n);
+    CHECK(got && strstr(got, "\"refreshToken\":\"r2\"") && strstr(got, "\"autre\":1"));
+    free(got);
+
+    /* jeton recu trop long pour nos tampons : le fichier est quand meme ecrit pour Claude Code */
+    memset(tok, 'a', 2100);
+    tok[2100] = 0;
+    snprintf(resp_long, sizeof resp_long, "{\"access_token\":\"%s\",\"refresh_token\":\"r3\",\"expires_in\":3600}", tok);
+    g_post_resp = resp_long;
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, perime, strlen(perime));
+    fetch_sync(w);
+    got = file_read(g_fake_path, &n);
+    CHECK(got && strstr(got, "\"refreshToken\":\"r3\""));
+    free(got);
+
+    claude_test_hooks(NULL, NULL);
+    DeleteFileW(g_fake_path);
+    RemoveDirectoryW(tdir);
+    DestroyWindow(w);
+}
+
 int main(void)
 {
     make_dir();
@@ -859,6 +973,7 @@ int main(void)
     test_claim_run();
     test_check_async();
     test_claude_creds();
+    test_claude_renew();
     obs_shutdown();
     WSACleanup();
     FIN("test_win");
