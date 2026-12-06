@@ -15,6 +15,7 @@ static int same_key(const deck_key *a, const deck_key *b)
     case ACT_HOTKEY: return a->vk_count == b->vk_count && memcmp(a->vk, b->vk, sizeof a->vk) == 0;
     case ACT_OBS: return a->obs == b->obs && strcmp(a->obs_name, b->obs_name) == 0;
     case ACT_FOLDER: return a->folder == b->folder;
+    case ACT_CLAUDE: return a->claude == b->claude;
     case ACT_PLUGIN: return strcmp(a->plugin, b->plugin) == 0 && strcmp(a->action, b->action) == 0;
     default: return 1;
     }
@@ -38,6 +39,11 @@ static void fill(deck_config *c)
     k->kind = ACT_FOLDER; k->folder = 1;
     k = &c->pages[1].keys[7];
     k->kind = ACT_PLUGIN; strcpy(k->plugin, "ninjathune.dictee-claude"); strcpy(k->action, "dicter");
+    k = &c->pages[1].keys[0];
+    k->kind = ACT_CLAUDE; k->claude = 1; strcpy(k->title, "Semaine");
+    k->icon = strdup("/9j/4AAQ");
+    k = &c->pages[1].keys[1];
+    k->kind = ACT_CLAUDE; k->claude = 0;
     c->bar = BAR_CLOCK;
     strcpy(c->obs_host, "192.168.1.10");
     c->obs_port = 4460;
@@ -115,10 +121,13 @@ static void test_tolerance(void)
                    "{\"action\":{\"type\":\"hotkey\",\"vk\":[17,\"a\",999999]}},"
                    "{\"action\":{\"type\":\"obs\",\"op\":\"danse\",\"name\":\"x\"}},"
                    "{\"action\":{\"type\":\"plugin\"}},"
+                   "{\"action\":{\"type\":\"claude\",\"window\":\"mois\"}},"
+                   "{\"action\":{\"type\":\"claude\"}},"
                    "\"bizarre\"]}]}") == 0);
     CHECK(c.pages[0].keys[0].kind == ACT_NONE && c.pages[0].keys[1].kind == ACT_NONE);
     CHECK(c.pages[0].keys[2].kind == ACT_NONE && c.pages[0].keys[3].kind == ACT_NONE);
     CHECK(c.pages[0].keys[4].kind == ACT_NONE && c.pages[0].keys[5].kind == ACT_NONE);
+    CHECK(c.pages[0].keys[6].kind == ACT_NONE && c.pages[0].keys[7].kind == ACT_NONE);
     CHECK(c.bar == BAR_PAGE && c.obs_port == 4455);
     CHECK_STR(c.pages[0].name, "Page 1");
     cfg_free(&c);

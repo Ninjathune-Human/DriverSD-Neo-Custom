@@ -33,7 +33,7 @@ DriverSD-Neo Custom remplace ce logiciel pour les usages de l'utilisateur. C'est
 
 - Un runtime embarqué (Node.js, .NET, Qt, Electron) ou un Chromium livré avec l'appli. La fenêtre de réglage utilise WebView2, déjà présent dans Windows 11, et rien ne reste en mémoire une fois qu'elle est fermée.
 - Un processus de plugin qui tourne en permanence. Un script de plugin ne vit que le temps d'un appui.
-- Au repos, fenêtre fermée : une boucle de polling ou un minuteur périodique. Exceptions bornées : l'horloge de l'Infobar (un réveil par minute, seulement si l'horloge est choisie) et la reconnexion à OBS (seulement si une touche OBS est affichée et qu'OBS n'est pas joint).
+- Au repos, fenêtre fermée : une boucle de polling ou un minuteur périodique. Exceptions bornées : l'horloge de l'Infobar (un réveil par minute, seulement si l'horloge est choisie), la reconnexion à OBS (seulement si une touche OBS est affichée et qu'OBS n'est pas joint) et la consommation Claude (une lecture toutes les 2 min, seulement si une touche Consommation Claude est affichée sur le Neo connecté).
 - Un pilote ou un service Windows.
 
 ## Contraintes

@@ -98,6 +98,8 @@ static void test_state(void)
     c.pages[0].keys[7].kind = ACT_OPEN;
     strcpy(c.pages[0].keys[7].target, "C:\\x.exe");
     strcpy(c.pages[0].keys[7].title, "\xC3\x89lite");
+    c.pages[0].keys[6].kind = ACT_CLAUDE;
+    c.pages[0].keys[6].claude = 1;
     c.obs_secret = (char *)malloc(5);
     strcpy(c.obs_secret, "QUJD");
     memset(&x, 0, sizeof x);
@@ -107,6 +109,7 @@ static void test_state(void)
     x.bar_img = "QkFS";
     s = um_state_json(&c, 0, &x);
     CHECK(s != NULL);
+    CHECK(strstr(s, "\"type\":\"claude\",\"window\":\"week\""));
     CHECK(strstr(s, "\"t\":\"state\"") && strstr(s, "\"infobar\":\"clock\""));
     CHECK(strstr(s, "data:image/jpeg;base64,QUJD") && strstr(s, "data:image/jpeg;base64,QkFS"));
     CHECK(strstr(s, "QUJD\"") && strstr(s, "\"secret\"") == NULL);
@@ -144,6 +147,10 @@ static void test_default_titles(void)
     CHECK_STR(c.pages[0].keys[3].title, "Micro");
     CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":4,\"action\":{\"type\":\"folder\",\"page\":1}}") == UM_CHANGED);
     CHECK_STR(c.pages[0].keys[4].title, "Jeux");
+    /* consommation Claude : touche reglee, fenetre invalide refusee */
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":6,\"action\":{\"type\":\"claude\",\"window\":\"week\"}}") == UM_CHANGED);
+    CHECK(c.pages[0].keys[6].kind == ACT_CLAUDE && c.pages[0].keys[6].claude == 1);
+    CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":6,\"action\":{\"type\":\"claude\",\"window\":\"mois\"}}") == UM_ERROR);
     /* raccourci : pas de titre propose ; un titre existant est garde */
     CHECK(A("{\"t\":\"key.set\",\"page\":0,\"key\":5,\"action\":{\"type\":\"hotkey\",\"vk\":[17,67]}}") == UM_CHANGED);
     CHECK_STR(c.pages[0].keys[5].title, "");

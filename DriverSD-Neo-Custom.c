@@ -34,6 +34,7 @@
 #include "winutil.h"
 #include "b64.h"
 #include "updater.h"
+#include "claude.h"
 
 #ifndef APP_VERSION
 #define APP_VERSION "0.0.0"              /* 1.0.N, fixe par le workflow a la compilation */
@@ -49,6 +50,10 @@
 #define TIMER_OBS        3              /* 10 s : nouvelle tentative de connexion a OBS */
 #define TIMER_ALERT      4              /* 1,5 s : fin de l'alerte d'une touche */
 #define TIMER_UPDATE     5              /* recherche d'une mise a jour : 60 s apres le demarrage, puis chaque jour */
+#define TIMER_CLAUDE     6              /* 2 min : consommation Claude, seulement Neo connecte et touche affichee */
+#define DELAY_CLAUDE_MS  120000u
+#define CLAUDE_STALE_MS  120000ull      /* donnees a relire apres 2 min */
+#define CLAUDE_KEEP_MS   1800000ull     /* une erreur n'efface pas des donnees reussies de moins de 30 min */
 #define DELAY_UPDATE_FIRST 60000u
 #define DELAY_UPDATE_DAY   86400000u
 #define DELAY_OLD_EXIT_MS  10000         /* attente de l'ancien exe apres une mise a jour */
@@ -235,12 +240,81 @@ static int lit_flags(const deck_key *k)
     return k->obs == OBS_SCENE ? RK_LIT_BLUE : RK_LIT_RED;
 }
 
+/* ---- Consommation Claude ---- */
+
+static struct {
+    int have;                           /* une reponse est arrivee */
+    int err;                            /* US_E_* affiche ; US_E_NONE : donnees */
+    us_data data;                       /* dernieres donnees reussies */
+    ULONGLONG at, ok_at;                /* GetTickCount64 de la derniere reponse, de la derniere reussite */
+    int timer;
+} g_claude;
+
+static int claude_on_page(void)
+{
+    int k;
+    for (k = 0; k < PAGE_KEYS; k++)
+        if (g_cfg.pages[g_page].keys[k].kind == ACT_CLAUDE) return 1;
+    return 0;
+}
+
+/* Minuteur seulement si le Neo est connecte et qu'une touche est sur la page affichee ; donnees relues si perimees. */
+static void claude_timer_update(void)
+{
+    int need = neo_is_open() && claude_on_page();
+    if (need) {
+        if (!g_claude.timer) SetTimer(g_hwnd, TIMER_CLAUDE, DELAY_CLAUDE_MS, NULL);
+        g_claude.timer = 1;
+        if (!g_claude.have || GetTickCount64() - g_claude.at > CLAUDE_STALE_MS) claude_fetch(g_hwnd);
+    } else if (g_claude.timer) {
+        KillTimer(g_hwnd, TIMER_CLAUDE);
+        g_claude.timer = 0;
+    }
+}
+
+static void claude_done(claude_result *r)
+{
+    ULONGLONG now = GetTickCount64();
+    g_claude.have = 1;
+    g_claude.at = now;
+    if (r->err == US_E_NONE) {
+        g_claude.err = US_E_NONE;
+        g_claude.data = r->data;
+        g_claude.ok_at = now;
+    } else if (!(g_claude.ok_at && now - g_claude.ok_at < CLAUDE_KEEP_MS)) {
+        g_claude.err = r->err;          /* sinon l'erreur est oubliee : les donnees recentes restent */
+    }
+}
+
+static int render_claude(int w, int flags, unsigned char **jpeg, size_t *len)
+{
+    const char *label = w == US_WEEK ? "7 J" : "5 H", *l1, *l2;
+    const us_win *win = &g_claude.data.w[w == US_WEEK ? US_WEEK : US_SESSION];
+    if (!g_claude.have) return render_usage_msg(label, NULL, NULL, flags, jpeg, len);
+    if (g_claude.err == US_E_NONE && win->present) {
+        char reset[24] = "";
+        if (win->resets_at > 0) {       /* heure de reinitialisation, en heure locale */
+            ULONGLONG t = (ULONGLONG)win->resets_at * 10000000ull + 116444736000000000ull;
+            FILETIME ft;
+            SYSTEMTIME utc, loc;
+            ft.dwLowDateTime = (DWORD)t;
+            ft.dwHighDateTime = (DWORD)(t >> 32);
+            if (FileTimeToSystemTime(&ft, &utc) && SystemTimeToTzSpecificLocalTime(NULL, &utc, &loc))
+                us_reset_text(w, loc.wDayOfWeek, loc.wHour, loc.wMinute, reset);
+        }
+        return render_usage(win->pct, label, reset, flags, jpeg, len);
+    }
+    us_error_lines(g_claude.err == US_E_NONE ? US_E_DATA : g_claude.err, &l1, &l2);
+    return render_usage_msg(label, l1, l2, flags, jpeg, len);
+}
+
 static int render_slot(int p, int k, int flags, unsigned char **jpeg, size_t *len)
 {
     const deck_key *key = &g_cfg.pages[p].keys[k];
     const icon96 *icon = NULL;
     icon96 ic;
     if (key->kind == ACT_NONE) return render_key(NULL, NULL, flags, jpeg, len);
+    if (key->kind == ACT_CLAUDE) return render_claude(key->claude, flags, jpeg, len);   /* ni titre ni icone */
     if (key->kind == ACT_PLUGIN) {                 /* image de l'etat du plugin */
         wchar_t dir[MAX_PATH], path[MAX_PATH];
         const pl_action *a = plugins_action(key->plugin, key->action, dir);
@@ -366,6 +440,7 @@ static void show_page(void)
     KillTimer(g_hwnd, TIMER_ALERT);
     refresh_device();
     obs_timer_update();
+    claude_timer_update();
 }
 
 static void watch_mutes(void)
@@ -397,6 +472,7 @@ static void changed(int save)
     clock_arm();
     refresh_device();
     obs_timer_update();
+    claude_timer_update();
     push_state();
 }
 
@@ -537,6 +613,9 @@ static void on_input(int i, int down)
     case ACT_PLUGIN:
         press_plugin(i);
         break;
+    case ACT_CLAUDE:                    /* un appui force la mise a jour */
+        claude_fetch(g_hwnd);
+        break;
     default:
         break;
     }
@@ -556,6 +635,7 @@ static void neo_lost(void)
     release_held();
     forget_sent();
     obs_timer_update();
+    claude_timer_update();
     clock_arm();
     tray_update();
     push_state();
@@ -1063,6 +1143,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_OBS_ERROR:
         if ((int)wp / PAGE_KEYS == g_page) alert((int)wp % PAGE_KEYS);
         return 0;
+    case WM_APP_CLAUDE_DONE:
+        if (lp) {
+            claude_done((claude_result *)lp);
+            free((void *)lp);
+            if (neo_is_open()) refresh_device();
+            push_state();
+        }
+        return 0;
     case WM_APP_UPDATE: {
         int manual = g_check_manual;
         wchar_t text[128];
@@ -1119,6 +1207,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             push_state();
         } else if (wp == TIMER_OBS) {
             obs_connect_async();
+        } else if (wp == TIMER_CLAUDE) {
+            claude_fetch(hwnd);
         } else if (wp == TIMER_UPDATE) {
             start_check();
             SetTimer(hwnd, TIMER_UPDATE, DELAY_UPDATE_DAY, NULL);
@@ -1154,6 +1244,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         KillTimer(hwnd, TIMER_OBS);
         KillTimer(hwnd, TIMER_ALERT);
         KillTimer(hwnd, TIMER_UPDATE);
+        KillTimer(hwnd, TIMER_CLAUDE);
         if (g_devnotify) UnregisterDeviceNotification(g_devnotify);
         g_devnotify = NULL;
         release_held();
@@ -1165,6 +1256,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     g_pl[p][k].run = NULL;
                 }
         obs_shutdown();
+        claude_shutdown();
         neo_close();
         discard_pending();
         tray_remove();

@@ -49,6 +49,19 @@ def run(browser, touch):
     h = box(".btn")["height"]
     check(h == (44 if touch else 36), f"{mode} : hauteur de bouton {h}")
     if touch:
+        # consommation Claude au toucher : choix direct, puis la fenetre de 7 jours
+        page.tap(".neo-key >> nth=7")
+        rb = box('[data-act="pick-claude"]')
+        check(rb is not None and rb["height"] >= 44, f"tactile : rangee Consommation Claude >= 44 px ({rb})")
+        page.tap('[data-act="pick-claude"]')
+        check(last() == {"t": "key.set", "page": 0, "key": 7, "action": {"type": "claude", "window": "session"}},
+              f"tactile : claude session : {last()}")
+        page.wait_for_timeout(50)   # reponse asynchrone du pont simule : le panneau est redessine
+        wb = box('[data-win="week"]')
+        check(wb is not None and wb["height"] >= 44, f"tactile : bouton Semaine >= 44 px ({wb})")
+        page.tap('[data-win="week"]')
+        check(last() == {"t": "key.set", "page": 0, "key": 7, "action": {"type": "claude", "window": "week"}},
+              f"tactile : claude semaine : {last()}")
         ctx.close()
         return errors
 
@@ -96,6 +109,40 @@ def run(browser, touch):
           f"obs scene : {last()}")
     page.click("text=Enregistrement")
     check(last().get("action") == {"type": "obs", "op": "record"}, f"obs record : {last()}")
+
+    # consommation Claude : rangee sous Dossier, deux fenetres, ni titre ni changement d'icone
+    page.wait_for_timeout(50)
+    page.click("text=Vider la touche")
+    page.click(".neo-key >> nth=7")
+    titres = page.locator("#panel .row b").all_inner_texts()
+    check(titres[-2:] == ["Dossier", "Consommation Claude"], f"rangee sous Dossier : {titres}")
+    page.click('[data-act="pick-claude"]')
+    check(last() == {"t": "key.set", "page": 0, "key": 7, "action": {"type": "claude", "window": "session"}},
+          f"claude session : {last()}")
+    page.wait_for_timeout(50)
+    check(page.locator("#panel h2").inner_text().strip() == "Consommation Claude", "titre du panneau")
+    ses, sem = page.locator('[data-win="session"]'), page.locator('[data-win="week"]')
+    check(ses.inner_text().strip() == "Session \u00b7 5 h" and ses.get_attribute("aria-pressed") == "true",
+          f"Session pressee : {ses.inner_text()} {ses.get_attribute('aria-pressed')}")
+    check(sem.inner_text().strip() == "Semaine \u00b7 7 j" and sem.get_attribute("aria-pressed") == "false",
+          f"Semaine non pressee : {sem.inner_text()} {sem.get_attribute('aria-pressed')}")
+    check(page.locator("#f-title").count() == 0 and page.locator("#f-icon").count() == 0, "ni titre ni changement d'icone")
+    check(page.locator("#panel .preview").count() == 1, "apercu de la touche garde")
+    check(page.locator("text=Mise \u00e0 jour toutes les 2 minutes").count() == 1, "ligne d'explication")
+    sb = box('[data-win="week"]')
+    hit = page.evaluate(f"(() => {{ const e = document.elementFromPoint({sb['x'] + sb['width'] / 2}, {sb['y'] - 3}); return e && e.closest('[data-win]') ? e.closest('[data-win]').dataset.win : null; }})()")
+    check(hit == "week", f"zone de clic de Semaine >= 44 px : {hit}")
+    sem.click()
+    check(last() == {"t": "key.set", "page": 0, "key": 7, "action": {"type": "claude", "window": "week"}},
+          f"claude semaine : {last()}")
+    page.wait_for_timeout(50)
+    check(page.locator('[data-win="week"]').get_attribute("aria-pressed") == "true", "Semaine pressee apres le clic")
+    # remettre la touche 7 comme avant (les tests suivants l'utilisent)
+    page.click("text=Vider la touche")
+    page.click(".neo-key >> nth=7")
+    page.click("button:has-text('OBS')")
+    page.click("text=Enregistrement")
+    page.wait_for_timeout(50)
 
     # Infobar
     page.click(".neo-bar")

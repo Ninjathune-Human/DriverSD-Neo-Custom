@@ -95,11 +95,75 @@ static void test_write(void)
     jb_free(&b);
 }
 
+static void test_value_copy(void)
+{
+    const char *src = "{\"z\":1,\"a\":[1,2.5,-3,true,false,null,\"x\\\"\xC3\xA9\"],"
+                      "\"n\":{\"k\":null,\"b\":{}},\"big\":1780000000000,\"s\":\"\"}";
+    jval *v = json_parse(src, strlen(src)), *w;
+    jbuf b;
+    char *out;
+    size_t i;
+    CHECK(v != NULL);
+    jb_init(&b);
+    jb_value(&b, v);
+    out = jb_take(&b);
+    CHECK(out != NULL);
+    w = json_parse(out, strlen(out));
+    CHECK(w != NULL);
+    CHECK(json_len(w) == json_len(v));
+    for (i = 0; i < json_len(v); i++) CHECK_STR(json_key_at(w, i), json_key_at(v, i));
+    CHECK_STR(json_key_at(w, 0), "z");
+    CHECK(json_num(json_get(w, "z"), 0) == 1);
+    CHECK(json_len(json_get(w, "a")) == 7);
+    CHECK(json_num(json_at(json_get(w, "a"), 1), 0) == 2.5);
+    CHECK(json_num(json_at(json_get(w, "a"), 2), 0) == -3);
+    CHECK(json_bool(json_at(json_get(w, "a"), 3), 0) == 1);
+    CHECK(json_type(json_at(json_get(w, "a"), 4)) == J_BOOL && json_bool(json_at(json_get(w, "a"), 4), 1) == 0);
+    CHECK(json_type(json_at(json_get(w, "a"), 5)) == J_NULL);
+    CHECK_STR(json_str(json_at(json_get(w, "a"), 6), ""), "x\"\xC3\xA9");
+    CHECK(json_type(json_get(json_get(w, "n"), "k")) == J_NULL);
+    CHECK(json_type(json_get(json_get(w, "n"), "b")) == J_OBJ);
+    CHECK(json_num(json_get(w, "big"), 0) == 1780000000000.0);
+    CHECK_STR(json_str(json_get(w, "s"), "?"), "");
+    json_free(w);
+    json_free(v);
+    free(out);
+    jb_free(&b);
+}
+
+static void test_value_nonfinite(void)
+{
+    const char *src = "[1e999,-1e999,1e30,9223372036854775808]";
+    jval *v = json_parse(src, strlen(src));
+    jbuf b;
+    char *out;
+    jval *w;
+    CHECK(v != NULL);
+    jb_init(&b);
+    jb_value(&b, v);
+    out = jb_take(&b);
+    CHECK(out != NULL);
+    if (out) {
+        CHECK(strstr(out, "inf") == NULL && strstr(out, "nan") == NULL);
+        w = json_parse(out, strlen(out));
+        CHECK(w != NULL && json_len(w) == 4);
+        CHECK(json_type(json_at(w, 0)) == J_NULL);
+        CHECK(json_type(json_at(w, 1)) == J_NULL);
+        CHECK(json_num(json_at(w, 2), 0) == 1e30);
+        json_free(w);
+        free(out);
+    }
+    json_free(v);
+    jb_free(&b);
+}
+
 int main(void)
 {
     test_parse_values();
     test_parse_unicode();
     test_parse_errors();
     test_write();
+    test_value_copy();
+    test_value_nonfinite();
     FIN("test_json");
 }

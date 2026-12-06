@@ -14,8 +14,26 @@
 #include "plugins.h"
 #include "obs.h"
 #include "updater.h"
+#include "claude.h"
 #include <shlobj.h>
 #include <bcrypt.h>
+
+/* En CI (GitHub Actions), chaque echec devient aussi une annotation, lisible sans jeton. */
+static void ci_error(int line, const char *what)
+{
+    if (getenv("GITHUB_ACTIONS")) printf("::error::test_win.c:%d : %s\n", line, what);
+    fflush(stdout);
+}
+
+#undef CHECK
+#define CHECK(cond) do { if (!(cond)) { \
+    printf("ECHEC %s:%d : %s\n", __FILE__, __LINE__, #cond); echecs++; ci_error(__LINE__, #cond); } } while (0)
+
+#undef CHECK_STR
+#define CHECK_STR(a, b) do { const char *ca_ = (a), *cb_ = (b); \
+    if (!ca_ || !cb_ || strcmp(ca_, cb_) != 0) { \
+        printf("ECHEC %s:%d : %s == %s (\"%s\" / \"%s\")\n", __FILE__, __LINE__, #a, #b, \
+               ca_ ? ca_ : "(null)", cb_ ? cb_ : "(null)"); echecs++; ci_error(__LINE__, #a " == " #b); } } while (0)
 
 static wchar_t dir[MAX_PATH];
 
@@ -152,6 +170,103 @@ static int bright_cols(const unsigned char *j, size_t n, int y0, int y1, int *mi
     return *maxx >= 0 ? 0 : -1;
 }
 
+/* Couleur du pixel (x, y) d'une image encodee, en R, G, B ; 0 si lue. */
+static int pixel_at(const unsigned char *j, size_t n, int x, int y, int rgb[3])
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, rc = -1;
+    if (render_decode(j, n, &w, &h, &px) == 0 && x < w && y < h) {
+        const unsigned char *p = px + ((size_t)y * w + x) * 4;
+        rgb[0] = p[2]; rgb[1] = p[1]; rgb[2] = p[0];
+        rc = 0;
+    }
+    free(px);
+    return rc;
+}
+
+/* Plus grand ecart entre canaux (|R - G| ou |G - B|) sur toute l'image, -1 si illisible. */
+static int max_tint(const unsigned char *j, size_t n)
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, i, m = 0;
+    if (render_decode(j, n, &w, &h, &px) != 0) return -1;
+    for (i = 0; i < w * h; i++) {
+        int b = px[i * 4], g = px[i * 4 + 1], r = px[i * 4 + 2];
+        if (abs(r - g) > m) m = abs(r - g);
+        if (abs(g - b) > m) m = abs(g - b);
+    }
+    free(px);
+    return m;
+}
+
+/* Nombre de pixels clairs (lumiere > 100) dans le rectangle x0..x1, y0..y1 (bornes comprises), -1 si illisible. */
+static int bright_count(const unsigned char *j, size_t n, int x0, int y0, int x1, int y1)
+{
+    unsigned char *px = NULL;
+    int w = 0, h = 0, x, y, c = 0;
+    if (render_decode(j, n, &w, &h, &px) != 0) return -1;
+    for (y = y0; y <= y1 && y < h; y++)
+        for (x = x0; x <= x1 && x < w; x++) {
+            const unsigned char *p = px + ((size_t)y * w + x) * 4;
+            if ((p[0] + p[1] + p[2]) / 3 > 100) c++;
+        }
+    free(px);
+    return c;
+}
+
+/* Touche Consommation Claude : jauge en arc (depart en bas a gauche, sens horaire), couleur du niveau. */
+static void test_usage_key(void)
+{
+    unsigned char *j = NULL;
+    size_t n = 0;
+    int w = 0, h = 0, tint = -1;
+    int y70[3] = { -1, -1, -1 }, t70[3] = { -1, -1, -1 }, v30[3] = { -1, -1, -1 }, r100[3] = { -1, -1, -1 };
+    int num = -1, gap = -1, lab = -1, bas = -1, tiret = -1, msg = -1;
+    CHECK(render_usage(70, "5 H", "18:30", RK_NOFLIP, &j, &n) == 0 && decode_size(j, n, &w, &h) && w == 96 && h == 96);
+    if (j) {
+        pixel_at(j, n, 25, 67, y70);
+        pixel_at(j, n, 71, 67, t70);
+        num = bright_count(j, n, 30, 34, 66, 54);   /* pourcentage dans l'arc */
+        gap = bright_count(j, n, 36, 56, 60, 63);   /* rien entre le pourcentage et le libelle */
+        lab = bright_count(j, n, 36, 64, 60, 74);   /* libelle */
+        bas = bright_count(j, n, 20, 80, 76, 93);   /* heure de reinitialisation */
+    }
+    free(j); j = NULL;
+    CHECK(render_usage(30, "5 H", "18:30", RK_NOFLIP, &j, &n) == 0);
+    if (j) pixel_at(j, n, 25, 67, v30);
+    free(j); j = NULL;
+    CHECK(render_usage(150, "7 J", "mer. 11:00", RK_NOFLIP, &j, &n) == 0);   /* borne a 100 : arc complet, rouge */
+    if (j) pixel_at(j, n, 71, 67, r100);
+    free(j); j = NULL;
+    CHECK(render_usage_msg("7 J", "Hors ligne", NULL, RK_NOFLIP, &j, &n) == 0);
+    if (j) {
+        tint = max_tint(j, n);
+        tiret = bright_count(j, n, 36, 40, 60, 52);
+        msg = bright_count(j, n, 20, 80, 76, 93);
+    }
+    free(j); j = NULL;
+    printf("%sjauge : 70 %% depart (25,67) = %d,%d,%d ; piste (71,67) = %d,%d,%d ; 30 %% depart = %d,%d,%d ; "
+           "150 %% fin (71,67) = %d,%d,%d ; message, ecart max entre canaux = %d ; pixels clairs : nombre %d, "
+           "ecart %d, libelle %d, bas %d, tiret %d, message %d\n",
+           getenv("GITHUB_ACTIONS") ? "::notice::" : "", y70[0], y70[1], y70[2], t70[0], t70[1], t70[2],
+           v30[0], v30[1], v30[2], r100[0], r100[1], r100[2], tint, num, gap, lab, bas, tiret, msg);
+    fflush(stdout);
+    CHECK(num > 30 && gap == 0 && lab > 5 && bas > 10);                                       /* textes places */
+    CHECK(tiret > 3 && msg > 10);
+    CHECK(y70[0] > 180 && y70[1] > 160 && y70[2] >= 0 && y70[2] < 110);                       /* jaune */
+    CHECK(t70[0] >= 15 && t70[0] <= 90 && abs(t70[0] - t70[1]) < 20 && abs(t70[1] - t70[2]) < 20); /* gris fonce */
+    CHECK(v30[1] > 150 && v30[1] > v30[0] + 60);                                              /* vert */
+    CHECK(r100[0] > 200 && r100[1] >= 0 && r100[1] < 120);                                    /* rouge */
+    CHECK(tint >= 0 && tint < 40);                                                            /* rien de colore */
+    /* textes absents, deux lignes, alerte : une image quand meme */
+    CHECK(render_usage(-3, NULL, NULL, RK_ALERT, &j, &n) == 0 && n > 0);
+    free(j); j = NULL;
+    CHECK(render_usage_msg("5 H", "Claude Code", "non connect\xC3\xA9", 0, &j, &n) == 0 && n > 0);
+    free(j); j = NULL;
+    CHECK(render_usage_msg(NULL, NULL, NULL, 0, &j, &n) == 0 && n > 0);
+    free(j);
+}
+
 /* Disposition de l'Infobar : l'element est dessine a son ancrage, dans sa police. */
 static void test_bar_layout(void)
 {
@@ -263,6 +378,7 @@ static void test_render(void)
     CHECK(icon_from_file(L"C:\\nexiste\\pas.png", &ic) != 0);
     CHECK(icon_from_b64("pas du base64 !", &ic) != 0);
     test_bar_layout();
+    test_usage_key();
 }
 
 /* ---------- actions ---------- */
@@ -691,6 +807,158 @@ static void test_claim_run(void)
     RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\DriverSD-Neo-Custom-Test");
 }
 
+/* Connexion Claude Code : reecriture sure du fichier d'identifiants, chemin du fichier. */
+static void test_claude_creds(void)
+{
+    wchar_t tdir[MAX_PATH], path[MAX_PATH], pattern[MAX_PATH], bad[MAX_PATH], cp[MAX_PATH];
+    const char *ancien = "{\"claudeAiOauth\":{\"accessToken\":\"A\"}}";
+    const char *neuf = "{\"claudeAiOauth\":{\"accessToken\":\"B\"},\"autre\":1}";
+    char *got;
+    size_t n = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE f;
+    int autres = 0;
+    GetTempPathW(MAX_PATH, tdir);
+    wcscat(tdir, L"sdneo-claude-test");
+    CreateDirectoryW(tdir, NULL);
+    swprintf(path, MAX_PATH, L"%ls\\.credentials.json", tdir);
+    file_write(path, ancien, strlen(ancien));
+    CHECK(claude_write_creds(path, neuf) == 0);
+    got = file_read(path, &n);
+    CHECK(got && n == strlen(neuf) && memcmp(got, neuf, n) == 0);
+    free(got);
+    swprintf(pattern, MAX_PATH, L"%ls\\*", tdir);              /* aucun fichier temporaire ne reste */
+    f = FindFirstFileW(pattern, &fd);
+    if (f != INVALID_HANDLE_VALUE) {
+        do {
+            if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..") && wcscmp(fd.cFileName, L".credentials.json"))
+                autres++;
+        } while (FindNextFileW(f, &fd));
+        FindClose(f);
+    }
+    CHECK(autres == 0);
+    swprintf(bad, MAX_PATH, L"%ls\\inexistant\\.credentials.json", tdir);
+    CHECK(claude_write_creds(bad, neuf) == -1);
+    DeleteFileW(path);
+    RemoveDirectoryW(tdir);
+    CHECK(claude_creds_path(cp, MAX_PATH) == 0);
+    CHECK(wcslen(cp) > 26 && wcscmp(cp + wcslen(cp) - 26, L"\\.claude\\.credentials.json") == 0);
+}
+
+/* Serveur simule : l'API d'usage refuse toujours (401), le renouvellement est accepte. */
+static volatile LONG g_posts;
+static const char *g_post_resp;
+static wchar_t g_fake_path[MAX_PATH];
+static int g_fake_lock;
+static HANDLE g_lock;
+
+static DWORD WINAPI unlock_later(LPVOID p)
+{
+    (void)p;
+    Sleep(300);
+    CloseHandle(g_lock);
+    return 0;
+}
+
+static int fake_https(const wchar_t *method, const char *url, const wchar_t *headers, const char *body, DWORD blen,
+                      char **out, size_t *olen, int *status)
+{
+    const char *r = "{}";
+    (void)url; (void)headers; (void)body; (void)blen;
+    *status = 401;
+    if (wcscmp(method, L"POST") == 0) {
+        InterlockedIncrement(&g_posts);
+        r = g_post_resp;
+        *status = 200;
+        if (g_fake_lock) {              /* un autre programme tient le fichier un instant */
+            g_lock = CreateFileW(g_fake_path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+            CloseHandle(CreateThread(NULL, 0, unlock_later, NULL, 0, NULL));
+        }
+    }
+    *olen = strlen(r);
+    *out = _strdup(r);
+    return 0;
+}
+
+/* Une lecture complete ; le resultat en 10 s au plus, sinon -2. */
+static int fetch_sync(HWND w)
+{
+    DWORD t0 = GetTickCount();
+    MSG m;
+    int err;
+    while (claude_fetch(w) == 1) Sleep(10);
+    while (GetTickCount() - t0 < 10000) {
+        if (PeekMessageW(&m, w, WM_APP_CLAUDE_DONE, WM_APP_CLAUDE_DONE, PM_REMOVE)) {
+            err = ((claude_result *)m.lParam)->err;
+            free((void *)m.lParam);
+            return err;
+        }
+        Sleep(5);
+    }
+    return -2;
+}
+
+static void test_claude_renew(void)
+{
+    static char resp_long[2400];
+    char tok[2101], *got;
+    const char *loin = "{\"claudeAiOauth\":{\"accessToken\":\"old\",\"refreshToken\":\"r1\",\"expiresAt\":99999999999999},\"autre\":1}";
+    const char *perime = "{\"claudeAiOauth\":{\"accessToken\":\"old\",\"refreshToken\":\"r1\",\"expiresAt\":1000},\"autre\":1}";
+    wchar_t tdir[MAX_PATH];
+    size_t n = 0;
+    HWND w = CreateWindowExW(0, L"STATIC", NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
+    CHECK(w != NULL);
+    GetTempPathW(MAX_PATH, tdir);
+    wcscat(tdir, L"sdneo-renew-test");
+    CreateDirectoryW(tdir, NULL);
+    swprintf(g_fake_path, MAX_PATH, L"%ls\\.credentials.json", tdir);
+    g_post_resp = "{\"access_token\":\"new\",\"refresh_token\":\"r2\",\"expires_in\":3600}";
+
+    /* 401 qui persiste apres un renouvellement reussi : un seul renouvellement, pas un toutes les 2 min */
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, loin, strlen(loin));
+    g_posts = 0;
+    CHECK(fetch_sync(w) == US_E_EXPIRED);
+    CHECK(fetch_sync(w) == US_E_EXPIRED);
+    CHECK(g_posts == 1);
+
+    /* fichier en lecture seule : pas de renouvellement, le nouveau jeton serait perdu */
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, perime, strlen(perime));
+    SetFileAttributesW(g_fake_path, FILE_ATTRIBUTE_READONLY);
+    g_posts = 0;
+    CHECK(fetch_sync(w) == US_E_EXPIRED);
+    CHECK(g_posts == 0);
+    SetFileAttributesW(g_fake_path, FILE_ATTRIBUTE_NORMAL);
+
+    /* fichier tenu un instant par un autre programme : l'ecriture est retentee */
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, perime, strlen(perime));
+    g_fake_lock = 1;
+    fetch_sync(w);
+    g_fake_lock = 0;
+    got = file_read(g_fake_path, &n);
+    CHECK(got && strstr(got, "\"refreshToken\":\"r2\"") && strstr(got, "\"autre\":1"));
+    free(got);
+
+    /* jeton recu trop long pour nos tampons : le fichier est quand meme ecrit pour Claude Code */
+    memset(tok, 'a', 2100);
+    tok[2100] = 0;
+    snprintf(resp_long, sizeof resp_long, "{\"access_token\":\"%s\",\"refresh_token\":\"r3\",\"expires_in\":3600}", tok);
+    g_post_resp = resp_long;
+    claude_test_hooks(fake_https, g_fake_path);
+    file_write(g_fake_path, perime, strlen(perime));
+    fetch_sync(w);
+    got = file_read(g_fake_path, &n);
+    CHECK(got && strstr(got, "\"refreshToken\":\"r3\""));
+    free(got);
+
+    claude_test_hooks(NULL, NULL);
+    DeleteFileW(g_fake_path);
+    RemoveDirectoryW(tdir);
+    DestroyWindow(w);
+}
+
 int main(void)
 {
     make_dir();
@@ -704,6 +972,8 @@ int main(void)
     test_updater();
     test_claim_run();
     test_check_async();
+    test_claude_creds();
+    test_claude_renew();
     obs_shutdown();
     WSACleanup();
     FIN("test_win");

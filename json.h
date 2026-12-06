@@ -43,5 +43,7 @@ void jb_num(jbuf *b, double v);
 void jb_bool(jbuf *b, int v);
 void jb_null(jbuf *b);
 void jb_raw(jbuf *b, const char *json);
+/* Ecrit une valeur lue par json_parse. Un nombre non fini (inf, nan) est ecrit null. */
+void jb_value(jbuf *b, const jval *v);
 
 #endif
