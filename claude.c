@@ -183,6 +183,7 @@ static int run(claude_result *r)
     size_t n = 0, blen = 0;
     char *txt, *body = NULL;
     int e, attempt, status = 0;
+    memset(&c, 0, sizeof c);
     if (claude_creds_path(path, MAX_PATH) != 0) return US_E_CREDS;
     txt = file_read(path, &n);
     e = txt ? us_parse_creds(txt, n, &c) : -1;
